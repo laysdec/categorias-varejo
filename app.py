@@ -164,11 +164,11 @@ def cor_ating(a):
 def painel():
     vendas, master, metas = dados_atuais()
     if vendas is None or vendas.empty:
-        faixa("Categorias", "Quanto cada categoria pesa na venda do período, contra a média e contra o período anterior.")
+        faixa("Categorias", "Análise de Categorias P&G")
         st.info("Ainda não há base de vendas no app. A administradora precisa enviar a base em **Administração**.")
         return
 
-    faixa("Categorias", "Quanto cada categoria pesa na venda do período, contra a média e contra o período anterior.")
+    faixa("Categorias", "Análise de Categorias P&G")
 
     periodos = sorted(vendas["PERIODO"].unique().tolist())
     f1, f2, f3, f4 = st.columns([2.6, 1.3, 1.6, 1.5])

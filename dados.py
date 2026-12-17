@@ -279,6 +279,38 @@ def mix_vs_media(df: pd.DataFrame, meses: list[int]) -> tuple[pd.DataFrame, list
     return t.sort_values("media", ascending=False), ref
 
 
+def venda_positivacao(df: pd.DataFrame, meses: list[int]) -> tuple[pd.DataFrame, list[int], list[int]]:
+    """Por categoria: venda (R$) e positivação (clientes distintos com compra) no período, contra a média mensal
+    dos meses anteriores ao período e contra o período anterior de mesmo tamanho.
+
+    Com vários meses, venda e clientes do período são médias por mês, para comparar com a média mensal.
+    """
+    todos = sorted(df["PERIODO"].unique().tolist())
+    ref = [p for p in todos if p < min(meses)] or todos
+    ant = periodo_anterior(meses)
+    if not set(ant) <= set(todos):
+        ant = []
+    base = df.assign(CAT=df["CATEGORIA"].astype(str))
+    venda_m = base.groupby(["PERIODO", "CAT"])["VALOR"].sum().unstack(fill_value=0)
+    por_cli = base.groupby(["PERIODO", "CAT", "COD_CLIENTE"])["VALOR"].sum()
+    cli_m = (por_cli > 0).groupby(level=[0, 1]).sum().unstack(fill_value=0)
+
+    def media(tab, periodos):
+        if not periodos:
+            return pd.Series(dtype="float64")
+        return tab.reindex(periodos).fillna(0).mean()
+
+    t = pd.DataFrame({
+        "vendido": venda_m.reindex(meses).fillna(0).sum(),
+        "venda_mes": media(venda_m, meses), "venda_media": media(venda_m, ref), "venda_ant": media(venda_m, ant),
+        "cli_mes": media(cli_m, meses), "cli_media": media(cli_m, ref), "cli_ant": media(cli_m, ant),
+    }).fillna(0)
+    t = t[~t.index.isin(C.CATEGORIAS_FORA)]
+    for a, b in [("venda_mes", "venda_media"), ("venda_mes", "venda_ant"), ("cli_mes", "cli_media"), ("cli_mes", "cli_ant")]:
+        t[f"{a}/{b}"] = [(x / y - 1) if y else float("nan") for x, y in zip(t[a], t[b])]
+    return t.sort_values("vendido", ascending=False), ref, ant
+
+
 def periodo_anterior(meses: list[int]) -> list[int]:
     """Mesmo tamanho de período, imediatamente antes (out–dez -> jul–set)."""
     if not meses:

@@ -5,9 +5,11 @@ Administração (só a administradora): atualizar base de vendas, master data e 
 """
 from __future__ import annotations
 
+import base64
 import html
 import io
 import os
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -519,17 +521,41 @@ if not st.session_state.get("liberado"):
     st.stop()
 
 # --------------------------------------------------------------------------- navegação
+# Menu lateral igual ao do Mix Mínimo: cartão azul com as logos Dec | P&G e grupos em azul-marinho.
+try:
+    _LOGO = base64.b64encode((Path(__file__).parent / "assets" / "logo_dec_pg.png").read_bytes()).decode()
+except Exception:
+    _LOGO = ""
+st.markdown("""
+<style>
+[data-testid="stSidebar"] {background-color:#FBF7F0; border-right:1px solid #EADFCD;}
+[data-testid="stSidebarNav"]::before {content:""; display:block; height:64px; margin:0 .5rem 1rem;
+  border-radius:14px; background:#000080 url("data:image/png;base64,__LOGO__") center / auto 38px no-repeat;}
+[data-testid="stNavSectionHeader"], [data-testid="stNavSectionHeader"] * {text-transform:uppercase;
+  font-size:.82rem !important; font-weight:800 !important; letter-spacing:.08em; color:#000080 !important;}
+[data-testid="stNavSectionHeader"] {border-left:4px solid #000080; padding-left:.55rem !important;
+  margin:1.1rem .5rem .35rem !important; line-height:1.1;}
+[data-testid="stSidebarNavLink"] {border-radius:10px; padding:.55rem .9rem !important; margin:2px .25rem;
+  min-height:2.6rem;}
+[data-testid="stSidebarNavLink"] span {color:#2B2F55; font-size:1.02rem !important;}
+[data-testid="stSidebarNavLink"]:hover {background:#E3E6FA !important;}
+[data-testid="stSidebarNavLink"][aria-current="page"], [data-testid="stSidebarNavLink"].active,
+[data-testid="stSidebarNavLink"][aria-current="page"]:hover {background:#000080 !important;
+  box-shadow:0 3px 8px rgba(0,0,128,.25);}
+[data-testid="stSidebarNavLink"][aria-current="page"] span, [data-testid="stSidebarNavLink"].active span
+  {color:#FFFFFF !important; font-weight:700;}
+</style>
+""".replace("__LOGO__", _LOGO), unsafe_allow_html=True)
+
+paginas = {"Categorias": [st.Page(painel, title="Painel", url_path="painel", default=True)]}
+if eh_admin():
+    paginas["Administração"] = [st.Page(admin, title="Atualizar dados", url_path="atualizar-dados")]
+navegacao = st.navigation(paginas)
+
 with st.sidebar:
-    st.markdown(f'<div style="color:{C.AZUL};font-weight:700;font-size:1.3rem">Categorias</div>', unsafe_allow_html=True)
-    if eh_admin():
-        pagina = st.radio("Menu", ["Painel", "Administração"], label_visibility="collapsed")
-    else:
-        pagina = "Painel"
+    st.write("")
     if st.button("Sair"):
         st.session_state.update(liberado=False, admin=False)
         st.rerun()
 
-if pagina == "Administração" and eh_admin():
-    admin()
-else:
-    painel()
+navegacao.run()

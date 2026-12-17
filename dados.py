@@ -350,7 +350,8 @@ def insights(df: pd.DataFrame, mes: int, n: int = 2) -> list[dict]:
     return out
 
 
-def _explicar(a: pd.DataFrame, b: pd.DataFrame, direcao: str, dif_total: float) -> str:
+def _explicar(a: pd.DataFrame, b: pd.DataFrame, direcao: str, dif_total: float) -> dict:
+    """Item que mais puxou a alta ou a queda da categoria, e o que aconteceu com os clientes."""
     ia = _soma(a, "ITEM")
     ib = _soma(b, "ITEM")
     itens = pd.DataFrame({"a": ia, "b": ib}).fillna(0)
@@ -359,28 +360,25 @@ def _explicar(a: pd.DataFrame, b: pd.DataFrame, direcao: str, dif_total: float) 
     r = itens.loc[item]
     v = _var(r["a"], r["b"])
     peso = r["d"] / dif_total if dif_total else 0
-    nome = _encurtar(item)
-    if v is None or v > 2:
-        frase = f"{nome} vendeu {moeda(r['d'], sinal=True)} no mês"
-    else:
-        frase = f"{nome} {'subiu' if v >= 0 else 'caiu'} {abs(v):.0%}"
     palavra = "alta" if direcao == "up" else "queda"
-    if peso >= 0.95:
-        frase += f" e explica toda a {palavra}."
+    if v is None or v > 2:
+        frase = f"Vendeu {moeda(r['d'])} a mais que no mês anterior"
     else:
-        frase += f" e responde por {peso:.0%} da {palavra}."
+        frase = f"{'Subiu' if v >= 0 else 'Caiu'} {abs(v):.0%} ({moeda(r['d'], sinal=True)})"
+    frase += f", {'toda a ' + palavra if peso >= 0.95 else f'{peso:.0%} da ' + palavra} da categoria."
 
     cli_a = set(a.loc[a["VALOR"] > 0, "COD_CLIENTE"])
     cli_b = set(b.loc[b["VALOR"] > 0, "COD_CLIENTE"])
+    clientes = ""
     if direcao == "down":
-        perdidos = len(cli_b - cli_a)
-        if perdidos:
-            frase += f" {perdidos} cliente{'s' if perdidos > 1 else ''} deixa{'ram' if perdidos > 1 else 'ou'} de comprar."
+        k = len(cli_b - cli_a)
+        if k:
+            clientes = f"{k:,}".replace(",", ".") + f" cliente{'s' if k > 1 else ''} que compraram no mês anterior não compraram a categoria."
     else:
-        novos = len(cli_a - cli_b)
-        if novos:
-            frase += f" {novos} cliente{'s' if novos > 1 else ''} {'voltaram ou começaram' if novos > 1 else 'voltou ou começou'} a comprar."
-    return frase
+        k = len(cli_a - cli_b)
+        if k:
+            clientes = f"{k:,}".replace(",", ".") + f" cliente{'s' if k > 1 else ''} compraram a categoria e não tinham comprado no mês anterior."
+    return {"item": str(item), "frase": frase, "clientes": clientes}
 
 
 def moeda(v: float | None, sinal: bool = False) -> str:

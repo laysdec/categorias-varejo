@@ -32,7 +32,13 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 .faixa {{ background: {C.AZUL}; color: #fff; border-radius: 14px; padding: 22px 28px; margin-bottom: 18px; }}
 .faixa h1 {{ color: #fff; font-size: 2rem; margin: 0; padding: 0; }}
 .faixa p {{ color: #dfe3ff; margin: 4px 0 0 0; font-size: .95rem; }}
-.card {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 12px; padding: 16px 18px; height: 100%; }}
+.card {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 12px; padding: 16px 18px; height: 100%;
+         min-height: 150px; }}
+.card .mixl {{ margin-top: 8px; color: #12123a; font-size: 1.02rem; line-height: 1.3; }}
+.card .mixl .sub {{ font-size: .78rem; color: #777; }}
+.ins .lbl {{ display: block; font-size: .7rem; font-weight: 700; letter-spacing: .04em; color: #999; text-transform: uppercase; margin-top: 6px; }}
+.ins .item {{ display: block; color: #12123a; font-weight: 600; font-size: .82rem; margin: 1px 0 2px 0; }}
+.ins .cli {{ margin-top: 6px; }}
 .card .rot {{ color: #555; font-size: .85rem; }}
 .card .val {{ color: #12123a; font-size: 1.8rem; font-weight: 700; margin: 2px 0; }}
 .card .sub {{ color: #777; font-size: .78rem; }}
@@ -174,27 +180,40 @@ def painel():
     media_mensal = mix["base"].sum() / len(ref) if ref else 0
     abaixo = int((mix["dif"] < 0).sum())
 
+    nome_per = rotulo(meses[0]) if len(meses) == 1 else f"{rotulo(meses[0])} a {rotulo(meses[-1])}"
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        var_media = (k["vendido"] / len(meses)) / media_mensal - 1 if media_mensal else None
-        card("Vendido no período", moeda(k["vendido"]), f"média mensal de {txt_ref}: {moeda(media_mensal)}",
-             pill=pill_var(var_media))
+        por_mes = k["vendido"] / len(meses)
+        var_media = por_mes / media_mensal - 1 if media_mensal else None
+        sub = f"Média mensal de {txt_ref}: {moeda(media_mensal)}"
+        if var_media is not None:
+            sub = (f"{pct(abs(var_media))} {'acima' if var_media >= 0 else 'abaixo'} da média mensal "
+                   f"de {txt_ref} ({moeda(media_mensal)})")
+            if len(meses) > 1:
+                sub = f"Por mês: {moeda(por_mes)}. " + sub
+        card(f"Vendido em {nome_per}", moeda(k["vendido"]), sub)
     with c2:
-        p = f'<span class="pill {"down" if abaixo else "up"}">{abaixo} de {len(mix)}</span>'
-        card("Categorias abaixo da média", f"{abaixo}", f"participação no período contra a média de {txt_ref}",
-             pill=p)
-    with c3:
         if k["dif_ant"] is not None:
             ant = k["meses_ant"]
-            card("Vs. período anterior", moeda(k["dif_ant"], sinal=True),
-                 rotulo(ant[0]) if len(ant) == 1 else f"{rotulo(ant[0])} a {rotulo(ant[-1])}",
-                 pill=pill_var(k["var_ant"], casas=1))
+            nome_ant = rotulo(ant[0]) if len(ant) == 1 else f"{rotulo(ant[0])} a {rotulo(ant[-1])}"
+            card(f"Vs. {nome_ant}", moeda(k["dif_ant"], sinal=True),
+                 f"{pct(k['var_ant'], sinal=True, casas=1)} · {nome_ant} vendeu {moeda(k['vend_ant'])}")
         else:
-            card("Vs. período anterior", "—", "a base não tem o período anterior")
+            card("Vs. período anterior", "—", "A base não tem o período anterior.")
+    with c3:
+        ganhou = mix["dif"].idxmax()
+        perdeu = mix["dif"].idxmin()
+
+        def linha(cat, cor, seta):
+            pp = f'{mix.loc[cat, "dif"] * 100:+.1f}'.replace(".", ",") + " p.p."
+            return (f'<div class="mixl"><span style="color:{cor}">{seta}</span> <b>{html.escape(str(cat).title())}</b>'
+                    f' <span style="color:{cor}">{pp}</span><br><span class="sub">{pct(mix.loc[cat, "media"], casas=1)}'
+                    f' → {pct(mix.loc[cat, "part"], casas=1)} da venda</span></div>')
+        st.markdown(f'<div class="card"><div class="rot">Mix vs média de {txt_ref}</div>'
+                    f'{linha(ganhou, C.VERDE, "▲")}{linha(perdeu, C.VERMELHO, "▼")}</div>', unsafe_allow_html=True)
     with c4:
-        txt = f"de {n(k['na_base'])} que compraram nos últimos {k['base_meses']} meses"
-        if k["na_base"]:
-            txt += f" · {pct(k['compraram'] / k['na_base'])}"
+        txt = (f"{pct(k['compraram'] / k['na_base'])} dos {n(k['na_base'])} clientes que compraram nos últimos "
+               f"{k['base_meses']} meses") if k["na_base"] else ""
         card("Clientes que compraram", n(k["compraram"]), txt)
 
     # Insights: último mês escolhido contra o anterior
@@ -214,7 +233,11 @@ def painel():
                     f'<div class="card ins"><div class="tag">{seta} {"CRESCEU" if up else "CAIU"}</div>'
                     f'<div class="cat">{html.escape(str(i["categoria"]).title())}</div>'
                     f'<div class="val"><b>{moeda(i["dif"], sinal=True)}</b>{pill_var(i["var"])}</div>'
-                    f'<div class="txt">{html.escape(i["texto"])}</div></div>', unsafe_allow_html=True)
+                    f'<div class="txt"><span class="lbl">{"Item que mais subiu" if up else "Item que mais caiu"}</span>'
+                    f'<span class="item">{html.escape(i["texto"]["item"].title())}</span>'
+                    f'{html.escape(i["texto"]["frase"])}</div>'
+                    + (f'<div class="txt cli">{html.escape(i["texto"]["clientes"])}</div>' if i["texto"]["clientes"] else "")
+                    + '</div>', unsafe_allow_html=True)
 
     # Tabela por categoria: participação no período contra a média
     st.markdown('<div class="sec">Por categoria</div>', unsafe_allow_html=True)
@@ -227,7 +250,7 @@ def painel():
     for cat, r in mix.iterrows():
         dif = r["dif"]
         cor = C.VERDE if dif >= 0 else C.VERMELHO
-        pp = f'{dif * 100:+.1f} p.p.'.replace(".", ",")
+        pp = f'{dif * 100:+.1f}'.replace(".", ",") + " p.p."
         barra = (f'<div class="mini"><div class="barra" style="position:relative">'
                  f'<div style="width:{r["part"] / escala * 100:.0f}%;background:{cor}"></div>'
                  f'<div title="média" style="position:absolute;top:-3px;left:{r["media"] / escala * 100:.0f}%;'
@@ -249,13 +272,15 @@ def painel():
                     st.markdown(f"{html.escape(nome)} — **{moeda(v)}**")
             with e2:
                 st.caption("ATENÇÃO")
-                st.markdown(f"Clientes sem compra no período: **{n(det['sem_compra'])}**")
-                st.markdown(f"Itens que venderam nos {det['janela']} meses antes e não venderam no período: "
-                            f"**{det['itens_parados']}**")
-                st.markdown(f"Positivação: **{pct(det['positivacao'])}**")
-                st.caption(f"Clientes sem compra: compraram a categoria nos {det['janela']} meses antes do período e "
-                           "não compraram no período. Positivação: clientes que compraram a categoria ÷ clientes "
-                           "que compraram qualquer categoria no período.")
+                antes = [D.soma_meses(meses[0], -i) for i in range(det["janela"], 0, -1)]
+                nome_antes = f"{rotulo(antes[0])} a {rotulo(antes[-1])}"
+                nome_cat = html.escape(str(cat).title())
+                st.markdown(f"**{n(det['sem_compra'])}** clientes compraram {nome_cat} de {nome_antes} "
+                            f"e não compraram em {nome_per}")
+                st.markdown(f"**{det['itens_parados']}** itens de {nome_cat} venderam de {nome_antes} "
+                            f"e não venderam em {nome_per}")
+                st.markdown(f"Positivação em {nome_per}: **{pct(det['positivacao'])}** dos clientes que compraram "
+                            f"alguma coisa também compraram {nome_cat}")
 
     if vendas is not None:
         st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}. Venda líquida: VENDA menos "

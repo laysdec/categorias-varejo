@@ -317,9 +317,7 @@ def painel():
                             f"alguma coisa também compraram {nome_cat}")
 
     if vendas is not None:
-        st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}. Venda líquida: VENDA menos "
-                   "devolução (sem VENDAS, transferência, bonificação e canceladas). Apoio e Super Nosso contam toda "
-                   "a venda, menos VENDAS.")
+        st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}.")
 
 
 # --------------------------------------------------------------------------- administração

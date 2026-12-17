@@ -225,6 +225,15 @@ def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFram
     """
     if "BASE" not in vendas.columns:  # base salva antes desta regra
         vendas = vendas.assign(BASE=True)
+    else:
+        # Equipes e nomes curtos vêm dos Secrets: aplica de novo ao carregar, para valer sem reenviar a base
+        # (ex.: a equipe de um supervisor que saiu passa a somar em outra).
+        eq = vendas["EQUIPE"].astype(str).str.strip()
+        eq = eq.map(lambda e: C.EQUIPE_CURTA.get(e.upper(), e))
+        vendas = vendas.assign(EQUIPE=eq.astype("category"))
+        if "TIPOVENDA" in vendas.columns:
+            vendas = vendas.assign(BASE=vendas["TIPOVENDA"].astype(str).isin(C.TIPOS_VENDA)
+                                   & vendas["EQUIPE"].astype(str).isin(set(C.EQUIPE_CURTA.values())))
     if master is None or master.empty:
         return vendas[vendas["BASE"]].assign(TOP=False)
     cods = set(master["COD_CLIENTE"])

@@ -19,6 +19,9 @@ def _secrets(chave, padrao):
 
 EQUIPE_CURTA = {str(k).strip().upper(): str(v) for k, v in dict(_secrets("equipes", {})).items()}
 EQUIPES = list(EQUIPE_CURTA)
+# Nomes curtos sem repetir, na ordem dos Secrets. Uma equipe antiga pode apontar para o nome curto de outra
+# (ex.: a equipe de um supervisor que saiu passa para outro): as vendas dela somam na equipe de destino.
+EQUIPES_CURTAS = list(dict.fromkeys(EQUIPE_CURTA.values()))
 
 # Categorias que ficam fora do app.
 CATEGORIAS_FORA = {"HERBAL ESSENCES", "AUSSIE", "PHEBO"}

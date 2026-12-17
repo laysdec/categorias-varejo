@@ -174,7 +174,7 @@ def painel():
     f1, f2, f3, f4 = st.columns([2.6, 1.3, 1.6, 1.5])
     meses = f1.multiselect("Meses", periodos, default=[periodos[-1]], format_func=rotulo,
                            help="Escolha um ou mais meses para ver o acumulado.")
-    equipes = [C.EQUIPE_CURTA[e] for e in C.EQUIPES if C.EQUIPE_CURTA[e] in set(vendas["EQUIPE"].astype(str))]
+    equipes = [e for e in C.EQUIPES_CURTAS if e in set(vendas["EQUIPE"].astype(str))]
     equipe = f2.selectbox("Equipe", ["Todas as equipes"] + equipes)
     base_eq = vendas if equipe == "Todas as equipes" else vendas[vendas["EQUIPE"] == equipe]
     vendedores = sorted(base_eq["VENDEDOR"].astype(str).unique().tolist())
@@ -393,7 +393,7 @@ def aba_metas(vendas, metas):
     padrao = opcoes.index(D.soma_meses(periodos[-1], 1))
     periodo = st.selectbox("Mês da meta", opcoes, index=padrao, format_func=rotulo)
 
-    equipes = [C.EQUIPE_CURTA[e] for e in C.EQUIPES]
+    equipes = C.EQUIPES_CURTAS
     cats = [c for c in vendas.groupby("CATEGORIA", observed=True)["VALOR"].sum().sort_values(ascending=False).index
             if c not in C.CATEGORIAS_FORA]
 

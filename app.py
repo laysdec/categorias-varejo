@@ -281,7 +281,8 @@ def admin():
                         f"total **{moeda(vendas['VALOR'].sum())}**.")
         else:
             st.markdown("Ainda não há base de vendas.")
-        st.caption("Envie a planilha da integração (SQL_INTEGRAÇÃO), em .xlsx ou .csv. Ela substitui a base inteira.")
+        st.caption("Envie a planilha da integração (SQL_INTEGRAÇÃO), em .xlsx ou .csv. Ela substitui a base inteira. "
+                   "Apoio e Super Nosso entram com toda a venda (menos VENDAS) quando o master data está carregado.")
         arq = st.file_uploader("Base de vendas", type=["xlsx", "xls", "csv"], key="up_vendas")
         if arq is not None and st.button("Atualizar base de vendas", type="primary"):
             try:

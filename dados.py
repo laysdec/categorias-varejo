@@ -88,12 +88,15 @@ def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df["PERIODO"] = (ano * 100 + mes).astype("Int64")
 
     resumo = {"linhas_lidas": len(df)}
+    # Guarda toda linha que não seja VENDAS. BASE marca a regra geral (8 equipes, VENDA + DEVOLUCAO);
+    # as demais linhas só entram depois, para os clientes das redes que contam tudo (Apoio e Super Nosso).
+    base = df["TIPOVENDA"].isin(C.TIPOS_VENDA) & df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)
     resumo["fora_tipo"] = df.loc[~df["TIPOVENDA"].isin(C.TIPOS_VENDA), "TIPOVENDA"].value_counts().to_dict()
-    df = df[df["TIPOVENDA"].isin(C.TIPOS_VENDA)]
+    resumo["fora_equipe"] = int((df["TIPOVENDA"].isin(C.TIPOS_VENDA) & ~df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)).sum())
+    df = df.assign(BASE=base)
+    df = df[~df["TIPOVENDA"].isin(C.TIPOS_NUNCA)]
     resumo["fora_categoria"] = int(df["CATEGORIA"].isin(C.CATEGORIAS_FORA).sum())
     df = df[~df["CATEGORIA"].isin(C.CATEGORIAS_FORA)]
-    resumo["fora_equipe"] = int((~df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)).sum())
-    df = df[df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)]
     resumo["sem_mes"] = int(df["PERIODO"].isna().sum())
     df = df[df["PERIODO"].notna()]
 
@@ -102,16 +105,18 @@ def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "COD_CLIENTE": pd.to_numeric(df["CODPESSOACLIENTE"], errors="coerce").fillna(0).astype("int64"),
         "CLIENTE": df["NOMECOMPLETOCLIENTE"].astype("category"),
         "CIDADE": df["CIDADE"].astype("category"),
-        "EQUIPE": df["NOMECOMPLETOEQUIPE"].map(C.EQUIPE_CURTA).astype("category"),
+        "EQUIPE": df["NOMECOMPLETOEQUIPE"].map(lambda e: C.EQUIPE_CURTA.get(e, e)).astype("category"),
         "VENDEDOR": df["NOMECOMPLETOREPRES"].astype("category"),
         "SKU": pd.to_numeric(df["SEQPRODUTO"], errors="coerce").fillna(0).astype("int64"),
         "ITEM": df["DESCCOMPLETA"].astype("category"),
         "CATEGORIA": df["CATEGORIA"].astype("category"),
+        "TIPOVENDA": df["TIPOVENDA"].astype("category"),
         "VALOR": df["VALOR"].astype("float64"),
+        "BASE": df["BASE"].astype(bool),
     })
-    resumo["linhas_usadas"] = len(df)
+    resumo["linhas_usadas"] = int(df["BASE"].sum())
     resumo["meses"] = sorted(df["PERIODO"].unique().tolist())
-    resumo["total"] = float(df["VALOR"].sum())
+    resumo["total"] = float(df.loc[df["BASE"], "VALOR"].sum())
     return df.reset_index(drop=True), resumo
 
 
@@ -213,8 +218,27 @@ def juntar_metas(metas: pd.DataFrame | None, novas: pd.DataFrame) -> pd.DataFram
 
 # --------------------------------------------------------------------------- cálculos
 def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFrame:
-    cods = set(master["COD_CLIENTE"]) if master is not None else set()
-    return vendas.assign(TOP=vendas["COD_CLIENTE"].isin(cods))
+    """Aplica o master data: marca os clientes das redes de Top Contas e trata as redes que contam tudo.
+
+    Apoio e Super Nosso (C.REDES_TUDO) entram com toda a venda, de qualquer equipe e qualquer tipo de venda,
+    menos VENDAS. Essa venda fica na equipe definida em C.EQUIPE_REDES_TUDO.
+    """
+    if "BASE" not in vendas.columns:  # base salva antes desta regra
+        vendas = vendas.assign(BASE=True)
+    if master is None or master.empty:
+        return vendas[vendas["BASE"]].assign(TOP=False)
+    cods = set(master["COD_CLIENTE"])
+    tudo = set(master.loc[master["REDE"].str.upper().isin(C.REDES_TUDO), "COD_CLIENTE"])
+    eh_tudo = vendas["COD_CLIENTE"].isin(tudo)
+    v = vendas[vendas["BASE"] | eh_tudo].copy()
+    eh_tudo = v["COD_CLIENTE"].isin(tudo)
+    if C.EQUIPE_REDES_TUDO:
+        eq = v["EQUIPE"].astype(str)
+        eq[eh_tudo] = C.EQUIPE_REDES_TUDO
+        v["EQUIPE"] = eq.astype("category")
+    v["TOP"] = v["COD_CLIENTE"].isin(cods)
+    equipes = set(C.EQUIPE_CURTA.values())
+    return v[v["EQUIPE"].astype(str).isin(equipes)].reset_index(drop=True)
 
 
 def participacao_media(vendas: pd.DataFrame) -> pd.DataFrame:

@@ -11,6 +11,8 @@ App Streamlit de acompanhamento das categorias do varejo DecMinas. Não tem liga
 - Categorias fora do app: Herbal Essences, Aussie e Phebo.
 - Equipes: as que estiverem nos Secrets (seção `[equipes]`).
 - Master data: os clientes da coluna `COD DEC` são das redes de Top Contas.
+- Apoio e Super Nosso (coluna `REDE` do master data) contam toda a venda, de qualquer equipe e de qualquer tipo,
+  menos `VENDAS`. Essa venda fica na equipe definida em `equipe_apoio_sn` nos Secrets.
 - Metas: por mês, equipe e categoria; valem para a venda total da equipe (todos os clientes).
 
 ## Publicar no Streamlit Community Cloud
@@ -20,6 +22,8 @@ App Streamlit de acompanhamento das categorias do varejo DecMinas. Não tem liga
    senha_acesso = "senha de quem só vê o painel"
    admin_senha = "senha só da administradora"
    admins = []
+
+   equipe_apoio_sn = "Nome curto da equipe que atende Apoio e Super Nosso"
 
    [equipes]
    "NOME COMPLETO DA EQUIPE" = "Nome curto"

@@ -27,6 +27,15 @@ CATEGORIAS_FORA = {"HERBAL ESSENCES", "AUSSIE", "PHEBO"}
 # Ficam de fora: VENDAS, TRANSFERENCIA, BONIFICACAO, CANCELADA.
 TIPOS_VENDA = {"VENDA", "DEVOLUCAO"}
 
+# Tipo de venda que nunca entra, nem nas redes que contam tudo.
+TIPOS_NUNCA = {"VENDAS"}
+
+# Redes do master data (coluna REDE) que contam toda a venda, de qualquer equipe e qualquer tipo, menos VENDAS.
+REDES_TUDO = {"APOIO", "SUPER NOSSO"}
+
+# Equipe (nome curto) que recebe a venda dessas redes. Fica nos Secrets: equipe_apoio_sn = "Nome curto"
+EQUIPE_REDES_TUDO = str(_secrets("equipe_apoio_sn", "") or "")
+
 # E-mails que entram direto como administradora (quando o app usa login do Streamlit), nos Secrets:
 #   admins = ["email@empresa.com.br"]
 # A entrada normal é pela senha: senha_acesso (quem só vê) e admin_senha (administradora).

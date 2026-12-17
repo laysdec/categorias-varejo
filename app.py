@@ -272,24 +272,30 @@ def painel():
     st.caption(f"Quanto cada categoria representa da venda no período, contra a média de {txt_ref}. "
                "Abaixo da média = caiu no mix.")
     tab = D.tabela_categorias(df, meses, None)
+    _ant = D.periodo_anterior(meses)
+    nome_ant_tab = rotulo(_ant[0]) if len(_ant) == 1 else f"{rotulo(_ant[0])} a {rotulo(_ant[-1])}"
     st.markdown('<div class="cab"><div>Categoria</div><div>Vendido</div><div>% da venda</div>'
-                '<div>% no período × média</div><div>Vs. anterior</div></div>', unsafe_allow_html=True)
+                '<div>% no período × média</div>'
+                f'<div>Vs. {nome_ant_tab} (R$)</div></div>', unsafe_allow_html=True)
     escala = max(mix["part"].max(), mix["media"].max(), 0.01)
     for cat, r in mix.iterrows():
         dif = r["dif"]
-        cor = C.VERDE if dif >= 0 else C.VERMELHO
-        pp = f'{dif * 100:+.1f}'.replace(".", ",") + " p.p."
+        neutro = abs(dif) < 0.0005  # menos de 0,05 p.p.: na média
+        cor = "#9a9a9a" if neutro else (C.VERDE if dif >= 0 else C.VERMELHO)
+        classe = "info" if neutro else ("up" if dif >= 0 else "down")
+        pp = "na média" if neutro else f'{dif * 100:+.1f}'.replace(".", ",") + " p.p."
+        casas = 2 if max(r["part"], r["media"]) < 0.01 else 1
         barra = (f'<div class="mini"><div class="barra" style="position:relative">'
                  f'<div style="width:{r["part"] / escala * 100:.0f}%;background:{cor}"></div>'
                  f'<div title="média" style="position:absolute;top:-3px;left:{r["media"] / escala * 100:.0f}%;'
                  f'width:2px;height:13px;background:#12123a"></div></div>'
-                 f'<span class="pill {"up" if dif >= 0 else "down"}">{pp}</span></div>')
+                 f'<span class="pill {classe}">{pp}</span></div>')
         var = tab["var"].get(cat) if cat in tab.index else None
         st.markdown(
             f'<div class="lin"><div class="nome">{html.escape(str(cat).title())}</div>'
             f'<div class="num">{moeda(r["vendido"])}</div>'
-            f'<div class="num">{pct(r["part"], casas=1)} <span style="color:#888;font-size:.8rem">'
-            f'(média {pct(r["media"], casas=1)})</span></div>'
+            f'<div class="num">{pct(r["part"], casas=casas)} <span style="color:#888;font-size:.8rem">'
+            f'(média {pct(r["media"], casas=casas)})</span></div>'
             f'<div>{barra}</div><div>{pill_var(var) or "—"}</div></div>', unsafe_allow_html=True)
         with st.expander("Detalhes", expanded=False):
             det = D.detalhe_categoria(df, meses, cat)

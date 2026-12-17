@@ -49,10 +49,10 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 .ins .val {{ font-size: 1.35rem; }}
 .ins .txt {{ color: #666; font-size: .8rem; margin-top: 4px; }}
 .lin {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 10px; padding: 10px 16px; display: grid;
-       grid-template-columns: 2.2fr 1.1fr 1.1fr 2.4fr .9fr; align-items: center; gap: 12px; }}
+       grid-template-columns: 1.8fr 1fr 1.5fr 2.3fr .9fr; align-items: center; gap: 12px; }}
 .lin .nome {{ font-weight: 700; color: #12123a; }}
 .lin .num {{ color: #333; }}
-.cab {{ display: grid; grid-template-columns: 2.2fr 1.1fr 1.1fr 2.4fr .9fr; gap: 12px; padding: 0 16px 4px 16px;
+.cab {{ display: grid; grid-template-columns: 1.8fr 1fr 1.5fr 2.3fr .9fr; gap: 12px; padding: 0 16px 4px 16px;
        color: #777; font-size: .8rem; }}
 .mini {{ display: flex; align-items: center; gap: 10px; }}
 .mini .barra {{ flex: 1; margin-top: 0; }}
@@ -130,11 +130,11 @@ def cor_ating(a):
 def painel():
     vendas, master, metas = dados_atuais()
     if vendas is None or vendas.empty:
-        faixa("Categorias", "Como cada categoria está no período escolhido, contra a meta e contra o mesmo período anterior.")
+        faixa("Categorias", "Quanto cada categoria pesa na venda do período, contra a média e contra o período anterior.")
         st.info("Ainda não há base de vendas no app. A administradora precisa enviar a base em **Administração**.")
         return
 
-    faixa("Categorias", "Como cada categoria está no período escolhido, contra a meta e contra o mesmo período anterior.")
+    faixa("Categorias", "Quanto cada categoria pesa na venda do período, contra a média e contra o período anterior.")
 
     periodos = sorted(vendas["PERIODO"].unique().tolist())
     f1, f2, f3, f4 = st.columns([2.6, 1.3, 1.6, 1.5])
@@ -164,39 +164,25 @@ def painel():
                 "não aparece em Só varejo.")
         return
 
-    # Metas: valem para a venda total da equipe (todos os clientes), sem divisão por vendedor.
-    mt = None
-    nota_meta = ""
-    if metas is not None and len(metas):
-        mt = metas[metas["PERIODO"].isin(meses)]
-        if equipe != "Todas as equipes":
-            mt = mt[mt["EQUIPE"] == equipe]
-        if mt.empty:
-            mt, nota_meta = None, "sem meta lançada"
-    else:
-        nota_meta = "sem meta lançada"
-    if mt is not None and vendedor != "Todos":
-        mt, nota_meta = None, "a meta é por equipe"
-    if mt is not None and escopo != "Todos os clientes":
-        mt, nota_meta = None, "a meta vale para todos os clientes"
-
     txt_per = rotulo(meses[0]) if len(meses) == 1 else f"{len(meses)} meses · {rotulo(meses[0])} a {rotulo(meses[-1])}"
     st.markdown(f'<div style="text-align:right;margin:-6px 0 10px 0"><span class="aviso">'
                 f'{"Mês" if len(meses) == 1 else "Acumulado de"} {txt_per}</span></div>', unsafe_allow_html=True)
 
-    k = D.kpis(df, meses, mt)
+    k = D.kpis(df, meses, None)
+    mix, ref = D.mix_vs_media(df, meses)
+    txt_ref = rotulo(ref[0]) if len(ref) == 1 else f"{rotulo(ref[0])} a {rotulo(ref[-1])}"
+    media_mensal = mix["base"].sum() / len(ref) if ref else 0
+    abaixo = int((mix["dif"] < 0).sum())
+
     c1, c2, c3, c4 = st.columns(4)
     with c1:
-        card("Vendido no período", moeda(k["vendido"]),
-             f"meta {moeda(k['meta'])}" if k["meta"] else nota_meta,
-             barra=k["ating"] if k["ating"] is not None else None)
+        var_media = (k["vendido"] / len(meses)) / media_mensal - 1 if media_mensal else None
+        card("Vendido no período", moeda(k["vendido"]), f"média mensal de {txt_ref}: {moeda(media_mensal)}",
+             pill=pill_var(var_media))
     with c2:
-        if k["ating"] is not None:
-            p = f'<span class="pill {"up" if k["ating"] >= C.ATING_VERDE else "mid"}">{pct(k["ating"])}</span>'
-            sub = " · ".join(f"{rotulo(m)[:3].lower()} {pct(a)}" for m, a in k["por_mes"] if a is not None)
-            card("Atingimento", pct(k["ating"]), sub, pill=p)
-        else:
-            card("Atingimento", "—", nota_meta)
+        p = f'<span class="pill {"down" if abaixo else "up"}">{abaixo} de {len(mix)}</span>'
+        card("Categorias abaixo da média", f"{abaixo}", f"participação no período contra a média de {txt_ref}",
+             pill=p)
     with c3:
         if k["dif_ant"] is not None:
             ant = k["meses_ant"]
@@ -230,22 +216,30 @@ def painel():
                     f'<div class="val"><b>{moeda(i["dif"], sinal=True)}</b>{pill_var(i["var"])}</div>'
                     f'<div class="txt">{html.escape(i["texto"])}</div></div>', unsafe_allow_html=True)
 
-    # Tabela por categoria
+    # Tabela por categoria: participação no período contra a média
     st.markdown('<div class="sec">Por categoria</div>', unsafe_allow_html=True)
-    tab = D.tabela_categorias(df, meses, mt)
-    st.markdown('<div class="cab"><div>Categoria</div><div>Vendido</div><div>Meta</div><div>Atingimento</div>'
-                '<div>Vs. anterior</div></div>', unsafe_allow_html=True)
-    for cat, r in tab.iterrows():
-        a = r["ating"]
-        if pd.isna(a):
-            ating = '<span class="num" style="color:#999">—</span>'
-        else:
-            ating = (f'<div class="mini"><div class="barra"><div style="width:{min(a, 1) * 100:.0f}%;'
-                     f'background:{cor_ating(a)}"></div></div><span class="num">{pct(a)}</span></div>')
+    st.caption(f"Quanto cada categoria representa da venda no período, contra a média de {txt_ref}. "
+               "Abaixo da média = caiu no mix.")
+    tab = D.tabela_categorias(df, meses, None)
+    st.markdown('<div class="cab"><div>Categoria</div><div>Vendido</div><div>% da venda</div>'
+                '<div>% no período × média</div><div>Vs. anterior</div></div>', unsafe_allow_html=True)
+    escala = max(mix["part"].max(), mix["media"].max(), 0.01)
+    for cat, r in mix.iterrows():
+        dif = r["dif"]
+        cor = C.VERDE if dif >= 0 else C.VERMELHO
+        pp = f'{dif * 100:+.1f} p.p.'.replace(".", ",")
+        barra = (f'<div class="mini"><div class="barra" style="position:relative">'
+                 f'<div style="width:{r["part"] / escala * 100:.0f}%;background:{cor}"></div>'
+                 f'<div title="média" style="position:absolute;top:-3px;left:{r["media"] / escala * 100:.0f}%;'
+                 f'width:2px;height:13px;background:#12123a"></div></div>'
+                 f'<span class="pill {"up" if dif >= 0 else "down"}">{pp}</span></div>')
+        var = tab["var"].get(cat) if cat in tab.index else None
         st.markdown(
             f'<div class="lin"><div class="nome">{html.escape(str(cat).title())}</div>'
-            f'<div class="num">{moeda(r["vendido"])}</div><div class="num">{moeda(r["meta"])}</div>'
-            f'<div>{ating}</div><div>{pill_var(r["var"]) or "—"}</div></div>', unsafe_allow_html=True)
+            f'<div class="num">{moeda(r["vendido"])}</div>'
+            f'<div class="num">{pct(r["part"], casas=1)} <span style="color:#888;font-size:.8rem">'
+            f'(média {pct(r["media"], casas=1)})</span></div>'
+            f'<div>{barra}</div><div>{pill_var(var) or "—"}</div></div>', unsafe_allow_html=True)
         with st.expander("Detalhes", expanded=False):
             det = D.detalhe_categoria(df, meses, cat)
             e1, e2 = st.columns(2)
@@ -265,14 +259,19 @@ def painel():
 
     if vendas is not None:
         st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}. Venda líquida: VENDA menos "
-                   "devolução (sem VENDAS, transferência, bonificação e canceladas).")
+                   "devolução (sem VENDAS, transferência, bonificação e canceladas). Apoio e Super Nosso contam toda "
+                   "a venda, menos VENDAS.")
 
 
 # --------------------------------------------------------------------------- administração
 def admin():
-    faixa("Administração", "Atualizar a base de vendas, o master data e as metas. Só a administradora vê esta área.")
+    faixa("Administração", "Atualizar a base de vendas e o master data. Só a administradora vê esta área.")
     vendas, master, metas = dados_atuais()
-    t1, t2, t3 = st.tabs(["Base de vendas", "Master data", "Metas"])
+    if C.USAR_METAS:
+        t1, t2, t3 = st.tabs(["Base de vendas", "Master data", "Metas"])
+    else:
+        t1, t2 = st.tabs(["Base de vendas", "Master data"])
+        t3 = None
 
     with t1:
         if vendas is not None:
@@ -318,8 +317,9 @@ def admin():
             except Exception as e:
                 st.error(f"Não consegui ler o master data: {e}")
 
-    with t3:
-        aba_metas(vendas, metas)
+    if t3 is not None:
+        with t3:
+            aba_metas(vendas, metas)
 
 
 def aba_metas(vendas, metas):

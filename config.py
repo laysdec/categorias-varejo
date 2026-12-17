@@ -49,6 +49,9 @@ VERDE = "#1E7B34"
 LARANJA = "#E08A2C"
 VERMELHO = "#C0392B"
 
+# Metas: desligadas por enquanto (o painel compara com a média de participação). True volta a aba de metas.
+USAR_METAS = False
+
 # Atingimento a partir do qual a barra fica verde.
 ATING_VERDE = 0.85
 

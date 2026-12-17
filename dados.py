@@ -249,6 +249,25 @@ def participacao_media(vendas: pd.DataFrame) -> pd.DataFrame:
     return p.div(p.sum(), axis=1).fillna(0)
 
 
+def mix_vs_media(df: pd.DataFrame, meses: list[int]) -> tuple[pd.DataFrame, list[int]]:
+    """Participação de cada categoria no período contra a média de participação.
+
+    A média usa os meses da base anteriores ao período escolhido (ex.: para dez, jan a nov), somando a venda
+    desses meses: categoria ÷ total. Se não houver meses antes, usa a base inteira.
+    """
+    todos = sorted(df["PERIODO"].unique().tolist())
+    ref = [p for p in todos if p < min(meses)] or todos
+    atual = _soma(df[df["PERIODO"].isin(meses)], "CATEGORIA")
+    media = _soma(df[df["PERIODO"].isin(ref)], "CATEGORIA")
+    t = pd.DataFrame({"vendido": atual, "base": media}).fillna(0)
+    t = t[~t.index.isin(C.CATEGORIAS_FORA)]
+    tot_a, tot_m = t["vendido"].sum(), t["base"].sum()
+    t["part"] = t["vendido"] / tot_a if tot_a else float("nan")
+    t["media"] = t["base"] / tot_m if tot_m else float("nan")
+    t["dif"] = t["part"] - t["media"]
+    return t.sort_values("media", ascending=False), ref
+
+
 def periodo_anterior(meses: list[int]) -> list[int]:
     """Mesmo tamanho de período, imediatamente antes (out–dez -> jul–set)."""
     if not meses:

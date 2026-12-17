@@ -1,0 +1,463 @@
+"""Categorias — acompanhamento das categorias do varejo DecMinas.
+
+Painel: filtros (meses, equipe, vendedor, clientes), cartões, insights do mês e tabela por categoria.
+Administração (só a administradora): atualizar base de vendas, master data e metas.
+"""
+from __future__ import annotations
+
+import html
+import io
+import os
+
+import pandas as pd
+import streamlit as st
+
+import config as C
+import dados as D
+from dados import moeda, pct, rotulo
+
+
+def n(x) -> str:
+    """1234567 -> 1.234.567"""
+    return f"{int(x):,}".replace(",", ".")
+
+st.set_page_config(page_title="Categorias", page_icon="📊", layout="wide")
+
+# --------------------------------------------------------------------------- visual
+st.markdown(f"""
+<style>
+.stApp {{ background: {C.BEGE}; }}
+.block-container {{ padding-top: 1rem; max-width: 1250px; }}
+header[data-testid="stHeader"] {{ background: transparent; }}
+.faixa {{ background: {C.AZUL}; color: #fff; border-radius: 14px; padding: 22px 28px; margin-bottom: 18px; }}
+.faixa h1 {{ color: #fff; font-size: 2rem; margin: 0; padding: 0; }}
+.faixa p {{ color: #dfe3ff; margin: 4px 0 0 0; font-size: .95rem; }}
+.card {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 12px; padding: 16px 18px; height: 100%; }}
+.card .rot {{ color: #555; font-size: .85rem; }}
+.card .val {{ color: #12123a; font-size: 1.8rem; font-weight: 700; margin: 2px 0; }}
+.card .sub {{ color: #777; font-size: .78rem; }}
+.pill {{ display: inline-block; border-radius: 10px; padding: 1px 8px; font-size: .75rem; font-weight: 600; margin-left: 6px; }}
+.pill.up {{ background: #e3f3e6; color: {C.VERDE}; }}
+.pill.down {{ background: #fbe4e1; color: {C.VERMELHO}; }}
+.pill.mid {{ background: #fdebd6; color: #a35b10; }}
+.pill.info {{ background: #e3e5fb; color: {C.AZUL}; }}
+.barra {{ background: #ece6d8; border-radius: 4px; height: 7px; margin-top: 10px; }}
+.barra > div {{ height: 7px; border-radius: 4px; }}
+.sec {{ color: {C.AZUL}; font-size: 1.25rem; font-weight: 700; margin: 22px 0 8px 0; }}
+.ins .tag {{ font-size: .72rem; font-weight: 700; letter-spacing: .04em; color: #666; }}
+.ins .cat {{ font-weight: 700; color: #12123a; margin: 2px 0; }}
+.ins .val {{ font-size: 1.35rem; }}
+.ins .txt {{ color: #666; font-size: .8rem; margin-top: 4px; }}
+.lin {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 10px; padding: 10px 16px; display: grid;
+       grid-template-columns: 2.2fr 1.1fr 1.1fr 2.4fr .9fr; align-items: center; gap: 12px; }}
+.lin .nome {{ font-weight: 700; color: #12123a; }}
+.lin .num {{ color: #333; }}
+.cab {{ display: grid; grid-template-columns: 2.2fr 1.1fr 1.1fr 2.4fr .9fr; gap: 12px; padding: 0 16px 4px 16px;
+       color: #777; font-size: .8rem; }}
+.mini {{ display: flex; align-items: center; gap: 10px; }}
+.mini .barra {{ flex: 1; margin-top: 0; }}
+div[data-testid="stExpander"] {{ background: {C.CREME}; border-radius: 10px; margin-top: -6px; }}
+.aviso {{ background: #e3e5fb; color: {C.AZUL}; border-radius: 10px; padding: 3px 12px; font-size: .8rem; font-weight: 600;
+         display: inline-block; }}
+</style>
+""", unsafe_allow_html=True)
+
+
+def faixa(titulo: str, sub: str) -> None:
+    st.markdown(f'<div class="faixa"><h1>{titulo}</h1><p>{sub}</p></div>', unsafe_allow_html=True)
+
+
+# --------------------------------------------------------------------------- acesso
+def email_logado() -> str | None:
+    try:
+        e = st.user.get("email") if hasattr(st, "user") else None
+        return str(e).lower() if e else None
+    except Exception:
+        return None
+
+
+def eh_admin() -> bool:
+    if st.session_state.get("admin"):
+        return True
+    e = email_logado()
+    if e and e in {x.lower() for x in C.ADMINS}:
+        st.session_state["admin"] = True
+        return True
+    return False
+
+
+# --------------------------------------------------------------------------- dados
+def _mtime(p) -> float:
+    return p.stat().st_mtime if p.exists() else 0.0
+
+
+@st.cache_data(show_spinner="Carregando a base…")
+def carregar_tudo(_m1: float, _m2: float, _m3: float):
+    vendas = D.carregar(D.ARQ_VENDAS)
+    master = D.carregar(D.ARQ_MASTER)
+    metas = D.carregar(D.ARQ_METAS)
+    if vendas is not None:
+        vendas = D.marcar_top(vendas, master)
+    return vendas, master, metas
+
+
+def dados_atuais():
+    return carregar_tudo(_mtime(D.ARQ_VENDAS), _mtime(D.ARQ_MASTER), _mtime(D.ARQ_METAS))
+
+
+# --------------------------------------------------------------------------- painel
+ESCOPOS = ["Todos os clientes", "Só varejo", "Só redes Top Contas"]
+
+
+def card(rotulo_: str, valor: str, sub: str = "", pill: str = "", barra: float | None = None, cor: str = C.AZUL):
+    b = ""
+    if barra is not None:
+        b = f'<div class="barra"><div style="width:{max(0, min(barra, 1)) * 100:.0f}%;background:{cor}"></div></div>'
+    st.markdown(f'<div class="card"><div class="rot">{rotulo_}{pill}</div><div class="val">{valor}</div>'
+                f'<div class="sub">{sub}</div>{b}</div>', unsafe_allow_html=True)
+
+
+def pill_var(v, casas=0):
+    if v is None or pd.isna(v):
+        return ""
+    return f'<span class="pill {"up" if v >= 0 else "down"}">{pct(v, sinal=True, casas=casas)}</span>'
+
+
+def cor_ating(a):
+    return C.VERDE if a is not None and not pd.isna(a) and a >= C.ATING_VERDE else C.LARANJA
+
+
+def painel():
+    vendas, master, metas = dados_atuais()
+    if vendas is None or vendas.empty:
+        faixa("Categorias", "Como cada categoria está no período escolhido, contra a meta e contra o mesmo período anterior.")
+        st.info("Ainda não há base de vendas no app. A administradora precisa enviar a base em **Administração**.")
+        return
+
+    faixa("Categorias", "Como cada categoria está no período escolhido, contra a meta e contra o mesmo período anterior.")
+
+    periodos = sorted(vendas["PERIODO"].unique().tolist())
+    f1, f2, f3, f4 = st.columns([2.6, 1.3, 1.6, 1.5])
+    meses = f1.multiselect("Meses", periodos, default=[periodos[-1]], format_func=rotulo,
+                           help="Escolha um ou mais meses para ver o acumulado.")
+    equipes = [C.EQUIPE_CURTA[e] for e in C.EQUIPES if C.EQUIPE_CURTA[e] in set(vendas["EQUIPE"].astype(str))]
+    equipe = f2.selectbox("Equipe", ["Todas as equipes"] + equipes)
+    base_eq = vendas if equipe == "Todas as equipes" else vendas[vendas["EQUIPE"] == equipe]
+    vendedores = sorted(base_eq["VENDEDOR"].astype(str).unique().tolist())
+    vendedor = f3.selectbox("Vendedor", ["Todos"] + vendedores)
+    escopo = f4.selectbox("Clientes", ESCOPOS, help="Só varejo tira os clientes das redes de Top Contas (master data).")
+
+    if not meses:
+        st.warning("Escolha pelo menos um mês.")
+        return
+    meses = sorted(meses)
+
+    df = base_eq
+    if vendedor != "Todos":
+        df = df[df["VENDEDOR"] == vendedor]
+    if escopo == "Só varejo":
+        df = df[~df["TOP"]]
+    elif escopo == "Só redes Top Contas":
+        df = df[df["TOP"]]
+    if df.empty:
+        st.info("Não há vendas para esse filtro. Uma equipe que só vende para redes de Top Contas, por exemplo, "
+                "não aparece em Só varejo.")
+        return
+
+    # Metas: valem para a venda total da equipe (todos os clientes), sem divisão por vendedor.
+    mt = None
+    nota_meta = ""
+    if metas is not None and len(metas):
+        mt = metas[metas["PERIODO"].isin(meses)]
+        if equipe != "Todas as equipes":
+            mt = mt[mt["EQUIPE"] == equipe]
+        if mt.empty:
+            mt, nota_meta = None, "sem meta lançada"
+    else:
+        nota_meta = "sem meta lançada"
+    if mt is not None and vendedor != "Todos":
+        mt, nota_meta = None, "a meta é por equipe"
+    if mt is not None and escopo != "Todos os clientes":
+        mt, nota_meta = None, "a meta vale para todos os clientes"
+
+    txt_per = rotulo(meses[0]) if len(meses) == 1 else f"{len(meses)} meses · {rotulo(meses[0])} a {rotulo(meses[-1])}"
+    st.markdown(f'<div style="text-align:right;margin:-6px 0 10px 0"><span class="aviso">'
+                f'{"Mês" if len(meses) == 1 else "Acumulado de"} {txt_per}</span></div>', unsafe_allow_html=True)
+
+    k = D.kpis(df, meses, mt)
+    c1, c2, c3, c4 = st.columns(4)
+    with c1:
+        card("Vendido no período", moeda(k["vendido"]),
+             f"meta {moeda(k['meta'])}" if k["meta"] else nota_meta,
+             barra=k["ating"] if k["ating"] is not None else None)
+    with c2:
+        if k["ating"] is not None:
+            p = f'<span class="pill {"up" if k["ating"] >= C.ATING_VERDE else "mid"}">{pct(k["ating"])}</span>'
+            sub = " · ".join(f"{rotulo(m)[:3].lower()} {pct(a)}" for m, a in k["por_mes"] if a is not None)
+            card("Atingimento", pct(k["ating"]), sub, pill=p)
+        else:
+            card("Atingimento", "—", nota_meta)
+    with c3:
+        if k["dif_ant"] is not None:
+            ant = k["meses_ant"]
+            card("Vs. período anterior", moeda(k["dif_ant"], sinal=True),
+                 rotulo(ant[0]) if len(ant) == 1 else f"{rotulo(ant[0])} a {rotulo(ant[-1])}",
+                 pill=pill_var(k["var_ant"], casas=1))
+        else:
+            card("Vs. período anterior", "—", "a base não tem o período anterior")
+    with c4:
+        txt = f"de {n(k['na_base'])} que compraram nos últimos {k['base_meses']} meses"
+        if k["na_base"]:
+            txt += f" · {pct(k['compraram'] / k['na_base'])}"
+        card("Clientes que compraram", n(k["compraram"]), txt)
+
+    # Insights: último mês escolhido contra o anterior
+    ult = meses[-1]
+    ins = D.insights(df, ult)
+    st.markdown(f'<div class="sec">Insights · {rotulo(ult)[:3].lower()} vs {rotulo(D.soma_meses(ult, -1))[:3].lower()}</div>',
+                unsafe_allow_html=True)
+    if not ins:
+        st.caption("Não há o mês anterior na base para comparar.")
+    else:
+        cols = st.columns(4)
+        for col, i in zip(cols, ins):
+            up = i["dir"] == "up"
+            seta = f'<span style="color:{C.VERDE if up else C.VERMELHO}">{"▲" if up else "▼"}</span>'
+            with col:
+                st.markdown(
+                    f'<div class="card ins"><div class="tag">{seta} {"CRESCEU" if up else "CAIU"}</div>'
+                    f'<div class="cat">{html.escape(str(i["categoria"]).title())}</div>'
+                    f'<div class="val"><b>{moeda(i["dif"], sinal=True)}</b>{pill_var(i["var"])}</div>'
+                    f'<div class="txt">{html.escape(i["texto"])}</div></div>', unsafe_allow_html=True)
+
+    # Tabela por categoria
+    st.markdown('<div class="sec">Por categoria</div>', unsafe_allow_html=True)
+    tab = D.tabela_categorias(df, meses, mt)
+    st.markdown('<div class="cab"><div>Categoria</div><div>Vendido</div><div>Meta</div><div>Atingimento</div>'
+                '<div>Vs. anterior</div></div>', unsafe_allow_html=True)
+    for cat, r in tab.iterrows():
+        a = r["ating"]
+        if pd.isna(a):
+            ating = '<span class="num" style="color:#999">—</span>'
+        else:
+            ating = (f'<div class="mini"><div class="barra"><div style="width:{min(a, 1) * 100:.0f}%;'
+                     f'background:{cor_ating(a)}"></div></div><span class="num">{pct(a)}</span></div>')
+        st.markdown(
+            f'<div class="lin"><div class="nome">{html.escape(str(cat).title())}</div>'
+            f'<div class="num">{moeda(r["vendido"])}</div><div class="num">{moeda(r["meta"])}</div>'
+            f'<div>{ating}</div><div>{pill_var(r["var"]) or "—"}</div></div>', unsafe_allow_html=True)
+        with st.expander("Detalhes", expanded=False):
+            det = D.detalhe_categoria(df, meses, cat)
+            e1, e2 = st.columns(2)
+            with e1:
+                st.caption("ITENS QUE MAIS VENDERAM")
+                for nome, v in det["top"]:
+                    st.markdown(f"{html.escape(nome)} — **{moeda(v)}**")
+            with e2:
+                st.caption("ATENÇÃO")
+                st.markdown(f"Clientes sem compra no período: **{n(det['sem_compra'])}**")
+                st.markdown(f"Itens que venderam nos {det['janela']} meses antes e não venderam no período: "
+                            f"**{det['itens_parados']}**")
+                st.markdown(f"Positivação: **{pct(det['positivacao'])}**")
+                st.caption(f"Clientes sem compra: compraram a categoria nos {det['janela']} meses antes do período e "
+                           "não compraram no período. Positivação: clientes que compraram a categoria ÷ clientes "
+                           "que compraram qualquer categoria no período.")
+
+    if vendas is not None:
+        st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}. Venda líquida: VENDA menos "
+                   "devolução (sem VENDAS, transferência, bonificação e canceladas).")
+
+
+# --------------------------------------------------------------------------- administração
+def admin():
+    faixa("Administração", "Atualizar a base de vendas, o master data e as metas. Só a administradora vê esta área.")
+    vendas, master, metas = dados_atuais()
+    t1, t2, t3 = st.tabs(["Base de vendas", "Master data", "Metas"])
+
+    with t1:
+        if vendas is not None:
+            ps = sorted(vendas["PERIODO"].unique())
+            st.markdown(f"Base atual: **{n(len(vendas))} linhas**, de **{rotulo(ps[0])}** a **{rotulo(ps[-1])}**, "
+                        f"total **{moeda(vendas['VALOR'].sum())}**.")
+        else:
+            st.markdown("Ainda não há base de vendas.")
+        st.caption("Envie a planilha da integração (SQL_INTEGRAÇÃO), em .xlsx ou .csv. Ela substitui a base inteira.")
+        arq = st.file_uploader("Base de vendas", type=["xlsx", "xls", "csv"], key="up_vendas")
+        if arq is not None and st.button("Atualizar base de vendas", type="primary"):
+            try:
+                with st.spinner("Lendo a planilha… a base grande leva cerca de 1 minuto."):
+                    df, res = D.ler_vendas(arq, arq.name)
+                    D.salvar(df, D.ARQ_VENDAS)
+                carregar_tudo.clear()
+                fora = ", ".join(f"{k}: {n(v)}" for k, v in res["fora_tipo"].items())
+                st.success(f"Base atualizada: {n(res['linhas_usadas'])} linhas de {rotulo(res['meses'][0])} a "
+                           f"{rotulo(res['meses'][-1])}, total {moeda(res['total'])}.")
+                st.caption(f"Linhas lidas: {n(res['linhas_lidas'])}. Fora por tipo de venda: {fora or 'nenhuma'}. "
+                           f"Fora por categoria: {n(res['fora_categoria'])}. Fora por equipe: {n(res['fora_equipe'])}.")
+            except Exception as e:
+                st.error(f"Não consegui ler a base: {e}")
+
+    with t2:
+        if master is not None:
+            st.markdown(f"Master data atual: **{len(master)} clientes** de **{master['REDE'].nunique()} redes**.")
+            with st.expander("Ver redes"):
+                st.dataframe(master.groupby("REDE").size().rename("Clientes").sort_values(ascending=False),
+                             use_container_width=True)
+        else:
+            st.markdown("Ainda não há master data: todos os clientes contam como varejo.")
+        st.caption("O master data diz quais clientes são das redes de Top Contas (coluna COD DEC). "
+                   "A planilha nova substitui a anterior.")
+        arq = st.file_uploader("Master data", type=["xlsx", "xls", "csv"], key="up_master")
+        if arq is not None and st.button("Atualizar master data", type="primary"):
+            try:
+                md = D.ler_master(arq, arq.name)
+                D.salvar(md, D.ARQ_MASTER)
+                carregar_tudo.clear()
+                st.success(f"Master data atualizado: {len(md)} clientes de {md['REDE'].nunique()} redes.")
+            except Exception as e:
+                st.error(f"Não consegui ler o master data: {e}")
+
+    with t3:
+        aba_metas(vendas, metas)
+
+
+def aba_metas(vendas, metas):
+    if vendas is None:
+        st.info("Envie a base de vendas antes de lançar metas.")
+        return
+    periodos = sorted(vendas["PERIODO"].unique().tolist())
+    opcoes = sorted(set(periodos) | {D.soma_meses(periodos[-1], i) for i in range(1, 4)}
+                    | (set(metas["PERIODO"].unique()) if metas is not None else set()))
+    padrao = opcoes.index(D.soma_meses(periodos[-1], 1))
+    periodo = st.selectbox("Mês da meta", opcoes, index=padrao, format_func=rotulo)
+
+    equipes = [C.EQUIPE_CURTA[e] for e in C.EQUIPES]
+    cats = [c for c in vendas.groupby("CATEGORIA", observed=True)["VALOR"].sum().sort_values(ascending=False).index
+            if c not in C.CATEGORIAS_FORA]
+
+    chave = f"grade_{periodo}"
+    if chave not in st.session_state:
+        g = pd.DataFrame(0.0, index=cats, columns=equipes)
+        if metas is not None:
+            m = metas[metas["PERIODO"] == periodo]
+            for _, r in m.iterrows():
+                if r["CATEGORIA"] in g.index and r["EQUIPE"] in g.columns:
+                    g.loc[r["CATEGORIA"], r["EQUIPE"]] = float(r["META"])
+        st.session_state[chave] = g
+        st.session_state[chave + "_v"] = 0
+
+    st.markdown("**1. (Opcional) Distribuir a meta total da equipe pela participação média de cada categoria**")
+    n_meses = st.slider("Meses usados na participação média", 1, len(periodos), min(len(periodos), 11))
+    base_part = vendas[vendas["PERIODO"].isin(periodos[-n_meses:])]
+    part = D.participacao_media(base_part).reindex(index=cats, columns=equipes).fillna(0)
+    with st.expander("Ver participação média (%)"):
+        st.dataframe(part.style.format("{:.1%}"), use_container_width=True)
+    tot = st.columns(len(equipes))
+    totais = {}
+    atuais = st.session_state[chave].sum()
+    for col, eq in zip(tot, equipes):
+        totais[eq] = col.number_input(eq, min_value=0.0, value=float(atuais[eq]), step=10000.0, format="%.0f",
+                                      key=f"tot_{periodo}_{eq}")
+    if st.button("Distribuir pela participação"):
+        g = part.mul(pd.Series(totais), axis=1).round(0)
+        st.session_state[chave] = g
+        st.session_state[chave + "_v"] += 1
+        st.rerun()
+
+    st.markdown("**2. Conferir ou digitar a meta de cada categoria (R$)**")
+    editada = st.data_editor(
+        st.session_state[chave], key=f"ed_{periodo}_{st.session_state[chave + '_v']}", use_container_width=True,
+        column_config={eq: st.column_config.NumberColumn(eq, format="%.0f", min_value=0) for eq in equipes},
+    )
+    soma = editada.sum()
+    st.caption("Total por equipe: " + " · ".join(f"{eq} {moeda(soma[eq])}" for eq in equipes)
+               + f" · **Total {moeda(soma.sum())}**")
+    if st.button(f"Salvar metas de {rotulo(periodo)}", type="primary"):
+        longo = editada.reset_index(names="CATEGORIA").melt(id_vars="CATEGORIA", var_name="EQUIPE", value_name="META")
+        novas = D.gravar_metas_mes(metas, periodo, longo)
+        D.salvar(novas, D.ARQ_METAS)
+        st.session_state[chave] = editada
+        carregar_tudo.clear()
+        st.success(f"Metas de {rotulo(periodo)} salvas: {moeda(soma.sum())}.")
+
+    st.divider()
+    st.markdown("**Ou enviar uma planilha de metas** (colunas MES, EQUIPE, CATEGORIA, META). "
+                "Os meses que vierem na planilha substituem as metas desses meses.")
+    modelo = pd.DataFrame([(rotulo(periodo), eq, cat, 0) for eq in equipes for cat in cats],
+                          columns=["MES", "EQUIPE", "CATEGORIA", "META"])
+    buf = io.BytesIO()
+    modelo.to_excel(buf, index=False)
+    st.download_button("Baixar modelo", buf.getvalue(), file_name=f"modelo_metas_{periodo}.xlsx")
+    arq = st.file_uploader("Planilha de metas", type=["xlsx", "xls", "csv"], key="up_metas")
+    if arq is not None and st.button("Enviar metas"):
+        try:
+            novas = D.ler_metas_planilha(arq, arq.name)
+            D.salvar(D.juntar_metas(metas, novas), D.ARQ_METAS)
+            for p in novas["PERIODO"].unique():
+                st.session_state.pop(f"grade_{p}", None)
+            carregar_tudo.clear()
+            st.success(f"Metas enviadas: {', '.join(rotulo(p) for p in sorted(novas['PERIODO'].unique()))}.")
+        except Exception as e:
+            st.error(f"Não consegui ler as metas: {e}")
+
+    if metas is not None and len(metas):
+        with st.expander("Metas já lançadas"):
+            resumo = metas.pivot_table(index="PERIODO", columns="EQUIPE", values="META", aggfunc="sum", fill_value=0)
+            resumo.index = [rotulo(p) for p in resumo.index]
+            st.dataframe(resumo.style.format("{:,.0f}"), use_container_width=True)
+
+
+# --------------------------------------------------------------------------- entrada
+def _segredo(chave: str) -> str | None:
+    try:
+        v = st.secrets.get(chave)
+    except Exception:
+        v = None
+    return str(v) if v else os.environ.get(chave.upper())
+
+
+def tela_senha() -> None:
+    faixa("Categorias", "Acompanhamento das categorias do varejo.")
+    _, meio, _ = st.columns([1, 1.2, 1])
+    with meio:
+        with st.form("entrar"):
+            st.markdown("**Entrar**")
+            s = st.text_input("Senha", type="password")
+            if st.form_submit_button("Entrar", type="primary", use_container_width=True):
+                if _segredo("admin_senha") and s == _segredo("admin_senha"):
+                    st.session_state.update(liberado=True, admin=True)
+                    st.rerun()
+                elif _segredo("senha_acesso") and s == _segredo("senha_acesso"):
+                    st.session_state.update(liberado=True, admin=False)
+                    st.rerun()
+                else:
+                    st.error("Senha incorreta.")
+
+
+if not C.EQUIPES:
+    faixa("Categorias", "Configuração pendente.")
+    st.error("Faltam as equipes nos Secrets do app (seção [equipes]). Veja o README.")
+    st.stop()
+
+if eh_admin():
+    st.session_state["liberado"] = True
+
+if not st.session_state.get("liberado"):
+    tela_senha()
+    st.stop()
+
+# --------------------------------------------------------------------------- navegação
+with st.sidebar:
+    st.markdown(f'<div style="color:{C.AZUL};font-weight:700;font-size:1.3rem">Categorias</div>', unsafe_allow_html=True)
+    if eh_admin():
+        pagina = st.radio("Menu", ["Painel", "Administração"], label_visibility="collapsed")
+    else:
+        pagina = "Painel"
+    if st.button("Sair"):
+        st.session_state.update(liberado=False, admin=False)
+        st.rerun()
+
+if pagina == "Administração" and eh_admin():
+    admin()
+else:
+    painel()

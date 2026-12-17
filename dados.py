@@ -1,0 +1,413 @@
+"""Leitura, gravação e cálculos do app Categorias.
+
+Os arquivos ficam na pasta data/ do servidor do app (não vão para o GitHub):
+  data/vendas.parquet   base de vendas já limpa
+  data/master.parquet   clientes das redes de Top Contas (master data)
+  data/metas.parquet    metas por mês, equipe e categoria
+"""
+from __future__ import annotations
+
+import io
+import re
+from pathlib import Path
+
+import pandas as pd
+
+import config as C
+
+PASTA = Path(__file__).parent / "data"
+ARQ_VENDAS = PASTA / "vendas.parquet"
+ARQ_MASTER = PASTA / "master.parquet"
+ARQ_METAS = PASTA / "metas.parquet"
+
+MESES_PT = ["Jan", "Fev", "Mar", "Abr", "Mai", "Jun", "Jul", "Ago", "Set", "Out", "Nov", "Dez"]
+MESES_NOME = {
+    "JANEIRO": 1, "FEVEREIRO": 2, "MARCO": 3, "MARÇO": 3, "ABRIL": 4, "MAIO": 5, "JUNHO": 6,
+    "JULHO": 7, "AGOSTO": 8, "SETEMBRO": 9, "OUTUBRO": 10, "NOVEMBRO": 11, "DEZEMBRO": 12,
+}
+
+
+# --------------------------------------------------------------------------- períodos
+def rotulo(periodo: int) -> str:
+    """202611 -> 'Nov/26'."""
+    return f"{MESES_PT[periodo % 100 - 1]}/{str(periodo // 100)[2:]}"
+
+
+def soma_meses(periodo: int, n: int) -> int:
+    """Anda n meses a partir de um período AAAAMM (n pode ser negativo)."""
+    ano, mes = divmod(periodo, 100)
+    idx = ano * 12 + (mes - 1) + n
+    return (idx // 12) * 100 + idx % 12 + 1
+
+
+def _mes_numero(txt) -> int | None:
+    s = str(txt).strip().upper()
+    m = re.match(r"^(\d{1,2})", s)
+    if m:
+        return int(m.group(1))
+    for nome, n in MESES_NOME.items():
+        if nome in s:
+            return n
+    return None
+
+
+# --------------------------------------------------------------------------- leitura
+def _ler_planilha(arquivo, nome: str) -> pd.DataFrame:
+    """Lê .xlsx/.xls/.csv de um upload do Streamlit ou de um caminho."""
+    nome = nome.lower()
+    if nome.endswith(".csv"):
+        dados = arquivo.read() if hasattr(arquivo, "read") else Path(arquivo).read_bytes()
+        texto = dados.decode("utf-8-sig", errors="replace")
+        sep = ";" if texto[:2000].count(";") > texto[:2000].count(",") else ","
+        return pd.read_csv(io.StringIO(texto), sep=sep, dtype=str)
+    try:  # calamine é bem mais rápido e leve para a base grande
+        return pd.read_excel(arquivo, engine="calamine")
+    except Exception:
+        if hasattr(arquivo, "seek"):
+            arquivo.seek(0)
+        return pd.read_excel(arquivo, engine="openpyxl")
+
+
+def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Limpa a base de vendas e devolve (base, resumo do que entrou e saiu)."""
+    df = bruto.copy()
+    df.columns = [str(c).strip().upper() for c in df.columns]
+    faltando = [c for c in C.COLS_VENDAS if c not in df.columns]
+    if faltando:
+        raise ValueError("A base de vendas não tem as colunas: " + ", ".join(faltando))
+
+    for col in ["MES", "NOMECOMPLETOEQUIPE", "DESCCOMPLETA", "NOMECOMPLETOREPRES",
+                "TIPOVENDA", "CATEGORIA", "NOMECOMPLETOCLIENTE", "CIDADE"]:
+        df[col] = df[col].astype(str).str.strip()
+    df["TIPOVENDA"] = df["TIPOVENDA"].str.upper()
+    df["CATEGORIA"] = df["CATEGORIA"].str.upper()
+    df["VALOR"] = pd.to_numeric(df["VALOR"], errors="coerce").fillna(0.0)
+
+    mes = df["MES"].map(_mes_numero)
+    ano = pd.to_numeric(df["ANO"], errors="coerce")
+    df["PERIODO"] = (ano * 100 + mes).astype("Int64")
+
+    resumo = {"linhas_lidas": len(df)}
+    resumo["fora_tipo"] = df.loc[~df["TIPOVENDA"].isin(C.TIPOS_VENDA), "TIPOVENDA"].value_counts().to_dict()
+    df = df[df["TIPOVENDA"].isin(C.TIPOS_VENDA)]
+    resumo["fora_categoria"] = int(df["CATEGORIA"].isin(C.CATEGORIAS_FORA).sum())
+    df = df[~df["CATEGORIA"].isin(C.CATEGORIAS_FORA)]
+    resumo["fora_equipe"] = int((~df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)).sum())
+    df = df[df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)]
+    resumo["sem_mes"] = int(df["PERIODO"].isna().sum())
+    df = df[df["PERIODO"].notna()]
+
+    df = pd.DataFrame({
+        "PERIODO": df["PERIODO"].astype("int32"),
+        "COD_CLIENTE": pd.to_numeric(df["CODPESSOACLIENTE"], errors="coerce").fillna(0).astype("int64"),
+        "CLIENTE": df["NOMECOMPLETOCLIENTE"].astype("category"),
+        "CIDADE": df["CIDADE"].astype("category"),
+        "EQUIPE": df["NOMECOMPLETOEQUIPE"].map(C.EQUIPE_CURTA).astype("category"),
+        "VENDEDOR": df["NOMECOMPLETOREPRES"].astype("category"),
+        "SKU": pd.to_numeric(df["SEQPRODUTO"], errors="coerce").fillna(0).astype("int64"),
+        "ITEM": df["DESCCOMPLETA"].astype("category"),
+        "CATEGORIA": df["CATEGORIA"].astype("category"),
+        "VALOR": df["VALOR"].astype("float64"),
+    })
+    resumo["linhas_usadas"] = len(df)
+    resumo["meses"] = sorted(df["PERIODO"].unique().tolist())
+    resumo["total"] = float(df["VALOR"].sum())
+    return df.reset_index(drop=True), resumo
+
+
+def ler_vendas(arquivo, nome: str) -> tuple[pd.DataFrame, dict]:
+    return preparar_vendas(_ler_planilha(arquivo, nome))
+
+
+def ler_master(arquivo, nome: str) -> pd.DataFrame:
+    bruto = _ler_planilha(arquivo, nome)
+    bruto.columns = [str(c).strip().upper() for c in bruto.columns]
+    faltando = [c for c in C.COLS_MASTER if c not in bruto.columns]
+    if faltando:
+        raise ValueError("O master data não tem as colunas: " + ", ".join(faltando))
+    md = pd.DataFrame({
+        "COD_CLIENTE": pd.to_numeric(bruto["COD DEC"], errors="coerce"),
+        "REDE": bruto["REDE"].astype(str).str.strip(),
+    }).dropna(subset=["COD_CLIENTE"])
+    md["COD_CLIENTE"] = md["COD_CLIENTE"].astype("int64")
+    return md.drop_duplicates("COD_CLIENTE").reset_index(drop=True)
+
+
+def ler_metas_planilha(arquivo, nome: str) -> pd.DataFrame:
+    """Planilha de metas com colunas MES (ex.: 2026-12, 12/2026 ou Dez/26), EQUIPE, CATEGORIA, META."""
+    bruto = _ler_planilha(arquivo, nome)
+    bruto.columns = [str(c).strip().upper() for c in bruto.columns]
+    for col in ["MES", "EQUIPE", "CATEGORIA", "META"]:
+        if col not in bruto.columns:
+            raise ValueError(f"A planilha de metas precisa da coluna {col}.")
+    curta = {v.upper(): v for v in C.EQUIPE_CURTA.values()}
+    curta.update({k.upper(): v for k, v in C.EQUIPE_CURTA.items()})
+    out = pd.DataFrame({
+        "PERIODO": bruto["MES"].map(_periodo_de_texto),
+        "EQUIPE": bruto["EQUIPE"].astype(str).str.strip().str.upper().map(curta),
+        "CATEGORIA": bruto["CATEGORIA"].astype(str).str.strip().str.upper(),
+        "META": pd.to_numeric(bruto["META"], errors="coerce"),
+    })
+    ruins = out[out[["PERIODO", "EQUIPE", "META"]].isna().any(axis=1)]
+    if len(ruins):
+        raise ValueError(f"{len(ruins)} linha(s) da planilha de metas com mês, equipe ou meta inválidos "
+                         f"(primeira: linha {ruins.index[0] + 2}).")
+    out["PERIODO"] = out["PERIODO"].astype("int32")
+    return out[~out["CATEGORIA"].isin(C.CATEGORIAS_FORA)]
+
+
+def _periodo_de_texto(v) -> int | None:
+    if isinstance(v, pd.Timestamp) or hasattr(v, "year"):
+        return v.year * 100 + v.month
+    s = str(v).strip().upper()
+    m = re.match(r"^(\d{4})[-/](\d{1,2})", s)
+    if m:
+        return int(m.group(1)) * 100 + int(m.group(2))
+    m = re.match(r"^(\d{1,2})[-/](\d{4})$", s)
+    if m:
+        return int(m.group(2)) * 100 + int(m.group(1))
+    m = re.match(r"^([A-ZÇ]{3})[A-ZÇ]*[-/ ]?(\d{2,4})$", s)
+    if m:
+        abre = [x.upper() for x in MESES_PT]
+        if m.group(1) in abre:
+            ano = int(m.group(2))
+            ano = ano + 2000 if ano < 100 else ano
+            return ano * 100 + abre.index(m.group(1)) + 1
+    return None
+
+
+# --------------------------------------------------------------------------- gravação
+def salvar(df: pd.DataFrame, caminho: Path) -> None:
+    PASTA.mkdir(parents=True, exist_ok=True)
+    tmp = caminho.with_suffix(".tmp")
+    df.to_parquet(tmp, index=False)
+    tmp.replace(caminho)
+
+
+def carregar(caminho: Path) -> pd.DataFrame | None:
+    if caminho.exists():
+        return pd.read_parquet(caminho)
+    return None
+
+
+def metas_vazias() -> pd.DataFrame:
+    return pd.DataFrame({"PERIODO": pd.Series(dtype="int32"), "EQUIPE": pd.Series(dtype="object"),
+                         "CATEGORIA": pd.Series(dtype="object"), "META": pd.Series(dtype="float64")})
+
+
+def gravar_metas_mes(metas: pd.DataFrame, periodo: int, novas: pd.DataFrame) -> pd.DataFrame:
+    """Troca as metas de um mês pelas novas (formato longo) e devolve a tabela completa."""
+    base = metas[metas["PERIODO"] != periodo] if metas is not None else metas_vazias()
+    novas = novas.copy()
+    novas["PERIODO"] = periodo
+    novas = novas[novas["META"].fillna(0) != 0]
+    return pd.concat([base, novas[["PERIODO", "EQUIPE", "CATEGORIA", "META"]]], ignore_index=True)
+
+
+def juntar_metas(metas: pd.DataFrame | None, novas: pd.DataFrame) -> pd.DataFrame:
+    """Planilha de metas enviada substitui os meses que ela traz."""
+    base = metas if metas is not None else metas_vazias()
+    base = base[~base["PERIODO"].isin(novas["PERIODO"].unique())]
+    return pd.concat([base, novas], ignore_index=True)
+
+
+# --------------------------------------------------------------------------- cálculos
+def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFrame:
+    cods = set(master["COD_CLIENTE"]) if master is not None else set()
+    return vendas.assign(TOP=vendas["COD_CLIENTE"].isin(cods))
+
+
+def participacao_media(vendas: pd.DataFrame) -> pd.DataFrame:
+    """% de cada categoria na venda da equipe, pela média mensal (linhas: categoria; colunas: equipe)."""
+    n = vendas["PERIODO"].nunique() or 1
+    p = vendas.pivot_table(index="CATEGORIA", columns="EQUIPE", values="VALOR",
+                           aggfunc="sum", fill_value=0, observed=True) / n
+    return p.div(p.sum(), axis=1).fillna(0)
+
+
+def periodo_anterior(meses: list[int]) -> list[int]:
+    """Mesmo tamanho de período, imediatamente antes (out–dez -> jul–set)."""
+    if not meses:
+        return []
+    ini, fim = min(meses), max(meses)
+    span = 0
+    p = ini
+    while p <= fim:
+        span += 1
+        p = soma_meses(p, 1)
+    return [soma_meses(m, -span) for m in meses]
+
+
+def _soma(df: pd.DataFrame, col: str) -> pd.Series:
+    """Soma de VALOR por coluna, com índice em texto (evita erro ao juntar categorias diferentes)."""
+    s = df.groupby(df[col].astype(str))["VALOR"].sum()
+    s.index = s.index.astype(str)
+    return s
+
+
+def _var(atual: float, antes: float) -> float | None:
+    if antes is None or abs(antes) < 1e-9:
+        return None
+    return atual / antes - 1
+
+
+def kpis(df: pd.DataFrame, meses: list[int], metas: pd.DataFrame | None, base_meses: int = 6) -> dict:
+    """df já filtrado por equipe/vendedor/escopo de clientes (todos os meses)."""
+    atual = df[df["PERIODO"].isin(meses)]
+    ant_meses = periodo_anterior(meses)
+    ant = df[df["PERIODO"].isin(ant_meses)]
+    tem_ant = bool(ant_meses) and set(ant_meses) <= set(df["PERIODO"].unique())
+
+    vendido = float(atual["VALOR"].sum())
+    vend_ant = float(ant["VALOR"].sum()) if tem_ant else None
+    meta = float(metas["META"].sum()) if metas is not None and len(metas) else None
+
+    por_mes = []
+    for m in sorted(meses):
+        v = float(atual.loc[atual["PERIODO"] == m, "VALOR"].sum())
+        mt = float(metas.loc[metas["PERIODO"] == m, "META"].sum()) if metas is not None and len(metas) else 0
+        por_mes.append((m, v / mt if mt else None))
+
+    cli = atual.groupby("COD_CLIENTE", observed=True)["VALOR"].sum()
+    compraram = int((cli > 0).sum())
+    fim = max(meses) if meses else None
+    janela = [soma_meses(fim, -i) for i in range(base_meses)] if fim else []
+    base = df[df["PERIODO"].isin(janela)].groupby("COD_CLIENTE", observed=True)["VALOR"].sum()
+    na_base = int((base > 0).sum())
+
+    return {
+        "vendido": vendido, "meta": meta,
+        "ating": vendido / meta if meta else None, "por_mes": por_mes,
+        "vend_ant": vend_ant, "dif_ant": (vendido - vend_ant) if vend_ant is not None else None,
+        "var_ant": _var(vendido, vend_ant) if vend_ant is not None else None,
+        "meses_ant": ant_meses if tem_ant else [],
+        "compraram": compraram, "na_base": na_base, "base_meses": base_meses,
+    }
+
+
+def insights(df: pd.DataFrame, mes: int, n: int = 2) -> list[dict]:
+    """Categorias que mais cresceram e mais caíram de um mês para o anterior."""
+    ant = soma_meses(mes, -1)
+    if ant not in set(df["PERIODO"].unique()):
+        return []
+    a = df[df["PERIODO"] == mes]
+    b = df[df["PERIODO"] == ant]
+    ca = _soma(a, "CATEGORIA")
+    cb = _soma(b, "CATEGORIA")
+    comp = pd.DataFrame({"atual": ca, "ant": cb}).fillna(0)
+    comp["dif"] = comp["atual"] - comp["ant"]
+    comp["var"] = comp.apply(lambda r: _var(r["atual"], r["ant"]), axis=1)
+
+    out = []
+    for direcao, linhas in (("up", comp[comp["dif"] > 0].nlargest(n, "dif")),
+                            ("down", comp[comp["dif"] < 0].nsmallest(n, "dif"))):
+        for cat, r in linhas.iterrows():
+            out.append({"categoria": cat, "dir": direcao, "dif": r["dif"], "var": r["var"],
+                        "texto": _explicar(a[a["CATEGORIA"].astype(str) == cat], b[b["CATEGORIA"].astype(str) == cat], direcao, r["dif"])})
+    return out
+
+
+def _explicar(a: pd.DataFrame, b: pd.DataFrame, direcao: str, dif_total: float) -> str:
+    ia = _soma(a, "ITEM")
+    ib = _soma(b, "ITEM")
+    itens = pd.DataFrame({"a": ia, "b": ib}).fillna(0)
+    itens["d"] = itens["a"] - itens["b"]
+    item = itens["d"].idxmax() if direcao == "up" else itens["d"].idxmin()
+    r = itens.loc[item]
+    v = _var(r["a"], r["b"])
+    peso = r["d"] / dif_total if dif_total else 0
+    nome = _encurtar(item)
+    if v is None or v > 2:
+        frase = f"{nome} vendeu {moeda(r['d'], sinal=True)} no mês"
+    else:
+        frase = f"{nome} {'subiu' if v >= 0 else 'caiu'} {abs(v):.0%}"
+    palavra = "alta" if direcao == "up" else "queda"
+    if peso >= 0.95:
+        frase += f" e explica toda a {palavra}."
+    else:
+        frase += f" e responde por {peso:.0%} da {palavra}."
+
+    cli_a = set(a.loc[a["VALOR"] > 0, "COD_CLIENTE"])
+    cli_b = set(b.loc[b["VALOR"] > 0, "COD_CLIENTE"])
+    if direcao == "down":
+        perdidos = len(cli_b - cli_a)
+        if perdidos:
+            frase += f" {perdidos} cliente{'s' if perdidos > 1 else ''} deixa{'ram' if perdidos > 1 else 'ou'} de comprar."
+    else:
+        novos = len(cli_a - cli_b)
+        if novos:
+            frase += f" {novos} cliente{'s' if novos > 1 else ''} {'voltaram ou começaram' if novos > 1 else 'voltou ou começou'} a comprar."
+    return frase
+
+
+def moeda(v: float | None, sinal: bool = False) -> str:
+    """R$ 8,62 mi / R$ 418 mil / R$ 950."""
+    if v is None or pd.isna(v):
+        return "—"
+    s = "+" if sinal and v > 0 else ("-" if v < 0 else "")
+    a = abs(v)
+    if a >= 1e6:
+        txt = f"{a / 1e6:,.2f} mi"
+    elif a >= 1e3:
+        txt = f"{a / 1e3:,.0f} mil"
+    else:
+        txt = f"{a:,.0f}"
+    txt = txt.replace(",", "X").replace(".", ",").replace("X", ".")
+    return f"{s}R$ {txt}"
+
+
+def pct(v: float | None, sinal: bool = False, casas: int = 0) -> str:
+    if v is None or pd.isna(v):
+        return "—"
+    s = "+" if sinal and v > 0 else ""
+    return (s + f"{v * 100:.{casas}f}%").replace(".", ",")
+
+
+def _encurtar(txt: str, n: int = 34) -> str:
+    txt = str(txt).strip()
+    return txt if len(txt) <= n else txt[: n - 1].rstrip() + "…"
+
+
+def tabela_categorias(df: pd.DataFrame, meses: list[int], metas: pd.DataFrame | None) -> pd.DataFrame:
+    atual = df[df["PERIODO"].isin(meses)]
+    ant_meses = periodo_anterior(meses)
+    tem_ant = bool(ant_meses) and set(ant_meses) <= set(df["PERIODO"].unique())
+    v = _soma(atual, "CATEGORIA").rename("vendido")
+    t = v.to_frame()
+    if metas is not None and len(metas):
+        mm = metas.groupby(metas["CATEGORIA"].astype(str))["META"].sum().rename("meta")
+        t = t.join(mm, how="outer")
+    else:
+        t["meta"] = float("nan")
+    if tem_ant:
+        va = _soma(df[df["PERIODO"].isin(ant_meses)], "CATEGORIA")
+        t = t.join(va.rename("anterior"), how="left")
+    else:
+        t["anterior"] = float("nan")
+    t["vendido"] = t["vendido"].fillna(0)
+    t["ating"] = t["vendido"] / t["meta"]
+    t["var"] = t["vendido"] / t["anterior"] - 1
+    t = t[~t.index.isin(C.CATEGORIAS_FORA)]
+    return t.sort_values("vendido", ascending=False)
+
+
+def detalhe_categoria(df: pd.DataFrame, meses: list[int], categoria: str, janela: int = 3) -> dict:
+    atual = df[df["PERIODO"].isin(meses)]
+    cat = atual[atual["CATEGORIA"].astype(str) == categoria]
+    top = _soma(cat, "ITEM").sort_values(ascending=False).head(3)
+
+    antes = [soma_meses(min(meses), -i) for i in range(1, janela + 1)]
+    hist = df[(df["PERIODO"].isin(antes)) & (df["CATEGORIA"].astype(str) == categoria)]
+    cli_hist = set(hist.loc[hist["VALOR"] > 0, "COD_CLIENTE"])
+    cli_cat = set(cat.loc[cat["VALOR"] > 0, "COD_CLIENTE"])
+    itens_hist = set(hist.loc[hist["VALOR"] > 0, "SKU"])
+    itens_cat = set(cat.loc[cat["VALOR"] > 0, "SKU"])
+    cli_todos = set(atual.loc[atual["VALOR"] > 0, "COD_CLIENTE"])
+
+    return {
+        "top": [(str(i), float(v)) for i, v in top.items()],
+        "sem_compra": len(cli_hist - cli_cat),
+        "itens_parados": len(itens_hist - itens_cat),
+        "positivacao": len(cli_cat) / len(cli_todos) if cli_todos else None,
+        "janela": janela,
+    }

@@ -1,0 +1,52 @@
+"""Configurações do app Categorias (varejo).
+
+Edite aqui as regras que mudam pouco: categorias fora do app e tipos de venda considerados.
+Equipes, e-mails de administradora e senhas ficam nos Secrets do Streamlit.
+"""
+
+# Equipes (supervisores) do varejo e o nome curto de cada uma, na ordem de exibição.
+# Ficam nos Secrets do Streamlit (seção [equipes]), e não no código, porque o repositório é público.
+#   [equipes]
+#   "NOME COMPLETO DA EQUIPE 1" = "Nome curto"
+def _secrets(chave, padrao):
+    try:
+        import streamlit as st
+        v = st.secrets.get(chave)
+        return v if v is not None else padrao
+    except Exception:
+        return padrao
+
+
+EQUIPE_CURTA = {str(k).strip().upper(): str(v) for k, v in dict(_secrets("equipes", {})).items()}
+EQUIPES = list(EQUIPE_CURTA)
+
+# Categorias que ficam fora do app.
+CATEGORIAS_FORA = {"HERBAL ESSENCES", "AUSSIE", "PHEBO"}
+
+# Tipos de venda que entram no cálculo (venda líquida = VENDA + DEVOLUCAO, que já vem negativa).
+# Ficam de fora: VENDAS, TRANSFERENCIA, BONIFICACAO, CANCELADA.
+TIPOS_VENDA = {"VENDA", "DEVOLUCAO"}
+
+# E-mails que entram direto como administradora (quando o app usa login do Streamlit), nos Secrets:
+#   admins = ["email@empresa.com.br"]
+# A entrada normal é pela senha: senha_acesso (quem só vê) e admin_senha (administradora).
+ADMINS = {str(e).strip().lower() for e in _secrets("admins", [])}
+
+# Cores do app.
+AZUL = "#000080"
+BEGE = "#F4F0E6"
+CREME = "#FFFCF5"
+VERDE = "#1E7B34"
+LARANJA = "#E08A2C"
+VERMELHO = "#C0392B"
+
+# Atingimento a partir do qual a barra fica verde.
+ATING_VERDE = 0.85
+
+# Colunas obrigatórias de cada planilha.
+COLS_VENDAS = [
+    "ANO", "MES", "CODPESSOACLIENTE", "NOMECOMPLETOCLIENTE", "CIDADE",
+    "NOMECOMPLETOEQUIPE", "SEQPRODUTO", "DESCCOMPLETA", "NOMECOMPLETOREPRES",
+    "TIPOVENDA", "VALOR", "CATEGORIA",
+]
+COLS_MASTER = ["COD DEC", "REDE"]

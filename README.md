@@ -31,4 +31,11 @@ App Streamlit de acompanhamento das categorias do varejo DecMinas. Não tem liga
 3. O repositório é público, mas o código não tem dados nem nomes: tudo fica nos Secrets e no servidor do app.
    Quem abre o link vê só a tela de senha.
 
-As bases enviadas pela Administração ficam na pasta `data/` do servidor do app (não vão para o GitHub). Se o app for reiniciado pelo Streamlit, é preciso enviar de novo.
+As bases enviadas pela Administração ficam na pasta `data/` do servidor do app e, com os Secrets abaixo,
+ganham uma cópia num repositório **privado** só de dados. Quando o app dorme ou reinicia, ele traz essa cópia de volta.
+Este repositório de código é público, por isso os dados nunca vão para ele.
+
+```
+GITHUB_TOKEN = "github_pat_..."         # Contents: Read and write, só no repositório de dados
+GITHUB_REPO_DADOS = "usuario/repositorio-de-dados"
+```

@@ -14,6 +14,7 @@ import streamlit as st
 
 import config as C
 import dados as D
+import persist
 from dados import moeda, pct, rotulo
 
 
@@ -107,7 +108,34 @@ def carregar_tudo(_m1: float, _m2: float, _m3: float):
     return vendas, master, metas
 
 
+@st.cache_resource(show_spinner="Trazendo a base guardada…")
+def restaurar_guardados() -> list[str]:
+    """Quando o app liga de novo, traz do repositório privado de dados os arquivos que sumiram do disco."""
+    faltando = [p.name for p in (D.ARQ_VENDAS, D.ARQ_MASTER, D.ARQ_METAS) if not p.exists()]
+    if not faltando or not persist.ativo():
+        return []
+    try:
+        return persist.restaurar(D.PASTA, faltando)
+    except Exception:
+        return []
+
+
+def guardar(caminho) -> None:
+    """Depois de salvar no disco, guarda uma cópia no repositório privado de dados."""
+    if not persist.ativo():
+        st.warning("Cópia não guardada: faltam GITHUB_TOKEN e GITHUB_REPO_DADOS nos Secrets. "
+                   "Se o app dormir ou reiniciar, será preciso enviar este arquivo de novo.")
+        return
+    try:
+        with st.spinner("Guardando uma cópia no GitHub…"):
+            persist.salvar([caminho], mensagem=f"Atualiza {caminho.name}")
+        st.caption("Cópia guardada no GitHub. Se o app dormir ou reiniciar, ele volta com estes dados.")
+    except Exception as e:
+        st.warning(f"Arquivo salvo no app, mas a cópia no GitHub falhou: {e}")
+
+
 def dados_atuais():
+    restaurar_guardados()
     return carregar_tudo(_mtime(D.ARQ_VENDAS), _mtime(D.ARQ_MASTER), _mtime(D.ARQ_METAS))
 
 
@@ -314,6 +342,7 @@ def admin():
                     df, res = D.ler_vendas(arq, arq.name)
                     D.salvar(df, D.ARQ_VENDAS)
                 carregar_tudo.clear()
+                guardar(D.ARQ_VENDAS)
                 fora = ", ".join(f"{k}: {n(v)}" for k, v in res["fora_tipo"].items())
                 st.success(f"Base atualizada: {n(res['linhas_usadas'])} linhas de {rotulo(res['meses'][0])} a "
                            f"{rotulo(res['meses'][-1])}, total {moeda(res['total'])}.")
@@ -338,6 +367,7 @@ def admin():
                 md = D.ler_master(arq, arq.name)
                 D.salvar(md, D.ARQ_MASTER)
                 carregar_tudo.clear()
+                guardar(D.ARQ_MASTER)
                 st.success(f"Master data atualizado: {len(md)} clientes de {md['REDE'].nunique()} redes.")
             except Exception as e:
                 st.error(f"Não consegui ler o master data: {e}")
@@ -404,6 +434,7 @@ def aba_metas(vendas, metas):
         D.salvar(novas, D.ARQ_METAS)
         st.session_state[chave] = editada
         carregar_tudo.clear()
+        guardar(D.ARQ_METAS)
         st.success(f"Metas de {rotulo(periodo)} salvas: {moeda(soma.sum())}.")
 
     st.divider()
@@ -419,6 +450,7 @@ def aba_metas(vendas, metas):
         try:
             novas = D.ler_metas_planilha(arq, arq.name)
             D.salvar(D.juntar_metas(metas, novas), D.ARQ_METAS)
+            guardar(D.ARQ_METAS)
             for p in novas["PERIODO"].unique():
                 st.session_state.pop(f"grade_{p}", None)
             carregar_tudo.clear()

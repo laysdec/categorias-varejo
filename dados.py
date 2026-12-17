@@ -223,6 +223,8 @@ def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFram
     Apoio e Super Nosso (C.REDES_TUDO) entram com toda a venda, de qualquer equipe e qualquer tipo de venda,
     menos VENDAS. Essa venda fica na equipe definida em C.EQUIPE_REDES_TUDO.
     """
+    if C.VENDEDORES_FORA:
+        vendas = vendas[~vendas["VENDEDOR"].astype(str).str.strip().str.upper().isin(C.VENDEDORES_FORA)]
     if "BASE" not in vendas.columns:  # base salva antes desta regra
         vendas = vendas.assign(BASE=True)
     else:

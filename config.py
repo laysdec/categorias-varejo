@@ -33,6 +33,10 @@ TIPOS_VENDA = {"VENDA", "DEVOLUCAO"}
 # Tipo de venda que nunca entra, nem nas redes que contam tudo.
 TIPOS_NUNCA = {"VENDAS"}
 
+# Vendedores que não entram em nenhuma análise. Ficam nos Secrets (nomes não vão para o código):
+#   vendedores_fora = ["NOME COMPLETO DO VENDEDOR"]
+VENDEDORES_FORA = {str(x).strip().upper() for x in _secrets("vendedores_fora", [])}
+
 # Redes do master data (coluna REDE) que contam toda a venda, de qualquer equipe e qualquer tipo, menos VENDAS.
 REDES_TUDO = {"APOIO", "SUPER NOSSO"}
 

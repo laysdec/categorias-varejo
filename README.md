@@ -25,6 +25,8 @@ App Streamlit de acompanhamento das categorias do varejo DecMinas. Não tem liga
 
    equipe_apoio_sn = "Nome curto da equipe que atende Apoio e Super Nosso"
 
+   vendedores_fora = []   # nomes completos de vendedores que não entram em nenhuma análise
+
    [equipes]
    "NOME COMPLETO DA EQUIPE" = "Nome curto"
    ```

@@ -460,6 +460,9 @@ def detalhe_categoria(df: pd.DataFrame, meses: list[int], categoria: str, janela
         "top": [(str(i), float(v)) for i, v in top.items()],
         "sem_compra": len(cli_hist - cli_cat),
         "itens_parados": len(itens_hist - itens_cat),
+        "lista_parados": (hist[hist["SKU"].isin(itens_hist - itens_cat)]
+                          .groupby(hist["ITEM"].astype(str))["VALOR"].sum().sort_values(ascending=False)
+                          .index.tolist()),
         "positivacao": len(cli_cat) / len(cli_todos) if cli_todos else None,
         "janela": janela,
     }

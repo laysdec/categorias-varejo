@@ -309,10 +309,19 @@ def painel():
                 antes = [D.soma_meses(meses[0], -i) for i in range(det["janela"], 0, -1)]
                 nome_antes = f"{rotulo(antes[0])} a {rotulo(antes[-1])}"
                 nome_cat = html.escape(str(cat).title())
-                st.markdown(f"**{n(det['sem_compra'])}** clientes compraram {nome_cat} de {nome_antes} "
-                            f"e não compraram em {nome_per}")
-                st.markdown(f"**{det['itens_parados']}** itens de {nome_cat} venderam de {nome_antes} "
-                            f"e não venderam em {nome_per}")
+                st.markdown(f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} nos 3 meses "
+                            f"anteriores não compraram em {nome_per}")
+                parados = det["lista_parados"]
+                if not parados:
+                    st.markdown(f"Nenhum item de {nome_cat} parou de vender em {nome_per}")
+                else:
+                    st.markdown(f"**{len(parados)}** {'item parou' if len(parados) == 1 else 'itens pararam'} "
+                                f"de vender em {nome_per}:")
+                    lista = "".join(f"<li>{html.escape(p.title())}</li>" for p in parados[:8])
+                    if len(parados) > 8:
+                        lista += f"<li>e mais {len(parados) - 8}</li>"
+                    st.markdown(f'<ul style="margin:-6px 0 8px 0;font-size:.85rem;color:#555">{lista}</ul>',
+                                unsafe_allow_html=True)
                 st.markdown(f"Positivação em {nome_per}: **{pct(det['positivacao'])}** dos clientes que compraram "
                             f"alguma coisa também compraram {nome_cat}")
 

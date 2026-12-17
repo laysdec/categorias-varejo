@@ -309,14 +309,14 @@ def painel():
                 antes = [D.soma_meses(meses[0], -i) for i in range(det["janela"], 0, -1)]
                 nome_antes = f"{rotulo(antes[0])} a {rotulo(antes[-1])}"
                 nome_cat = html.escape(str(cat).title())
-                st.markdown(f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} nos 3 meses "
-                            f"anteriores não compraram em {nome_per}")
+                st.markdown(f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} de {nome_antes} "
+                            f"não compraram em {nome_per}")
                 parados = det["lista_parados"]
                 if not parados:
-                    st.markdown(f"Nenhum item de {nome_cat} parou de vender em {nome_per}")
+                    st.markdown(f"Nenhum item de {nome_cat} que vendia de {nome_antes} parou de vender em {nome_per}")
                 else:
-                    st.markdown(f"**{len(parados)}** {'item parou' if len(parados) == 1 else 'itens pararam'} "
-                                f"de vender em {nome_per}:")
+                    st.markdown(f"**{len(parados)}** {'item que vendia' if len(parados) == 1 else 'itens que vendiam'} "
+                                f"de {nome_antes} {'parou' if len(parados) == 1 else 'pararam'} de vender em {nome_per}:")
                     lista = "".join(f"<li>{html.escape(p.title())}</li>" for p in parados[:8])
                     if len(parados) > 8:
                         lista += f"<li>e mais {len(parados) - 8}</li>"

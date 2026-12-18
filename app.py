@@ -64,11 +64,13 @@ header[data-testid="stHeader"] {{ background: transparent; }}
 .cab {{ display: grid; grid-template-columns: 1.8fr 1fr 1.5fr 2.3fr .9fr; gap: 12px; padding: 0 16px 4px 16px;
        color: #777; font-size: .8rem; }}
 .lin2 {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 10px; padding: 10px 16px; display: grid;
-       grid-template-columns: 1.6fr 1.2fr .8fr .8fr 1.2fr .8fr .8fr; align-items: center; gap: 10px; }}
+       grid-template-columns: 1.6fr 1fr 1.1fr .9fr 1fr 1.1fr .9fr; align-items: center; gap: 10px; }}
 .lin2 .nome {{ font-weight: 700; color: #12123a; }}
-.cab2 {{ display: grid; grid-template-columns: 1.6fr 1.2fr .8fr .8fr 1.2fr .8fr .8fr; gap: 10px; padding: 0 16px 4px 16px;
+.cab2 {{ display: grid; grid-template-columns: 1.6fr 1fr 1.1fr .9fr 1fr 1.1fr .9fr; gap: 10px; padding: 0 16px 4px 16px;
        color: #777; font-size: .8rem; }}
 .sub2 {{ color: #888; font-size: .75rem; }}
+.cab3 {{ display: grid; grid-template-columns: 1.6fr 3fr 3fr; gap: 10px; padding: 0 16px 2px 16px; }}
+.cab3 .grp {{ color: {C.AZUL}; font-weight: 700; font-size: .8rem; border-bottom: 2px solid {C.AZUL}; padding-bottom: 2px; }}
 .mini {{ display: flex; align-items: center; gap: 10px; }}
 .mini .barra {{ flex: 1; margin-top: 0; }}
 div[data-testid="stExpander"] {{ background: {C.CREME}; border-radius: 10px; margin-top: -6px; }}
@@ -281,16 +283,14 @@ def painel():
                     + (f'<div class="txt cli">{html.escape(i["texto"]["clientes"])}</div>' if i["texto"]["clientes"] else "")
                     + '</div>', unsafe_allow_html=True)
 
-    # Tabela por categoria: venda (R$) e positivação (clientes distintos), contra a média e o período anterior
+    # Tabela por categoria: venda (R$) e positivação (clientes distintos) contra a média dos meses anteriores
     st.markdown('<div class="sec">Por categoria</div>', unsafe_allow_html=True)
-    nome_ant_tab = (rotulo(ant_vp[0]) if len(ant_vp) == 1 else f"{rotulo(ant_vp[0])} a {rotulo(ant_vp[-1])}") \
-        if ant_vp else "anterior"
     por_mes = " por mês" if len(meses) > 1 else ""
-    st.caption(f"Venda em R$ e positivação (clientes diferentes que compraram a categoria){por_mes}, contra a média "
-               f"mensal de {txt_ref} e contra {nome_ant_tab}.")
-    st.markdown('<div class="cab2"><div>Categoria</div><div>Venda</div><div>vs média</div>'
-                f'<div>vs {nome_ant_tab}</div><div>Positivação</div><div>vs média</div><div>vs {nome_ant_tab}</div>'
-                '</div>', unsafe_allow_html=True)
+    st.caption(f"Cada categoria em {nome_per}{por_mes}, comparada com a média mensal dos {len(ref)} meses "
+               f"anteriores ({txt_ref}). Positivação = clientes diferentes que compraram a categoria.")
+    st.markdown(f'<div class="cab3"><div></div><div class="grp">Venda (R$)</div><div class="grp">Positivação (clientes)</div></div>'
+                f'<div class="cab2"><div>Categoria</div><div>{nome_per}</div><div>Média {txt_ref}</div><div>Variação</div>'
+                f'<div>{nome_per}</div><div>Média {txt_ref}</div><div>Variação</div></div>', unsafe_allow_html=True)
 
     def pill_v(v):
         if v is None or pd.isna(v):
@@ -302,12 +302,12 @@ def painel():
     for cat, r in vp.iterrows():
         st.markdown(
             f'<div class="lin2"><div class="nome">{html.escape(str(cat).title())}</div>'
-            f'<div class="num">{moeda(r["venda_mes"] if len(meses) > 1 else r["vendido"])}'
-            f'<div class="sub2">média {moeda(r["venda_media"])}</div></div>'
-            f'<div>{pill_v(r["venda_mes/venda_media"])}</div><div>{pill_v(r["venda_mes/venda_ant"])}</div>'
-            f'<div class="num">{n(round(r["cli_mes"]))} clientes'
-            f'<div class="sub2">média {n(round(r["cli_media"]))}</div></div>'
-            f'<div>{pill_v(r["cli_mes/cli_media"])}</div><div>{pill_v(r["cli_mes/cli_ant"])}</div></div>',
+            f'<div class="num"><b>{moeda(r["venda_mes"])}</b></div>'
+            f'<div class="num" style="color:#777">{moeda(r["venda_media"])}</div>'
+            f'<div>{pill_v(r["venda_mes/venda_media"])}</div>'
+            f'<div class="num"><b>{n(round(r["cli_mes"]))}</b></div>'
+            f'<div class="num" style="color:#777">{n(round(r["cli_media"]))}</div>'
+            f'<div>{pill_v(r["cli_mes/cli_media"])}</div></div>',
             unsafe_allow_html=True)
         with st.expander("Detalhes", expanded=False):
             det = D.detalhe_categoria(df, meses, cat)

@@ -287,7 +287,7 @@ def mix_vs_media(df: pd.DataFrame, meses: list[int]) -> tuple[pd.DataFrame, list
     desses meses: categoria ÷ total. Se não houver meses antes, usa a base inteira.
     """
     todos = sorted(df["PERIODO"].unique().tolist())
-    ref = [p for p in todos if p < min(meses)] or todos
+    ref = [p for p in todos if p < min(meses)][-C.MESES_MEDIA:] or todos
     atual = _soma(df[df["PERIODO"].isin(meses)], "CATEGORIA")
     media = _soma(df[df["PERIODO"].isin(ref)], "CATEGORIA")
     t = pd.DataFrame({"vendido": atual, "base": media}).fillna(0)
@@ -306,7 +306,7 @@ def venda_positivacao(df: pd.DataFrame, meses: list[int]) -> tuple[pd.DataFrame,
     Com vários meses, venda e clientes do período são médias por mês, para comparar com a média mensal.
     """
     todos = sorted(df["PERIODO"].unique().tolist())
-    ref = [p for p in todos if p < min(meses)] or todos
+    ref = [p for p in todos if p < min(meses)][-C.MESES_MEDIA:] or todos
     ant = periodo_anterior(meses)
     if not set(ant) <= set(todos):
         ant = []

@@ -111,6 +111,8 @@ def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "ITEM": df["DESCCOMPLETA"].astype("category"),
         "CATEGORIA": df["CATEGORIA"].astype("category"),
         "TIPOVENDA": df["TIPOVENDA"].astype("category"),
+        "CANAL_PG": (df["CANAL PG"].astype(str).str.strip().str.upper() if "CANAL PG" in df.columns
+                     else pd.Series("", index=df.index)).astype("category"),
         "VALOR": df["VALOR"].astype("float64"),
         "BASE": df["BASE"].astype(bool),
     })
@@ -217,12 +219,30 @@ def juntar_metas(metas: pd.DataFrame | None, novas: pd.DataFrame) -> pd.DataFram
 
 
 # --------------------------------------------------------------------------- cálculos
+def canal(canal_pg: str) -> str:
+    """Agrupa o CANAL PG da base: Alimentar, Farma (farma, associação, Americanas, farma rede), Perfumaria ou Outros."""
+    c = str(canal_pg).strip().upper()
+    if c.startswith("ALIMENTAR"):
+        return "Alimentar"
+    if c.startswith(("FARMA", "ASSOCIACAO", "ASSOCIAÇÃO", "AMERICANAS")):
+        return "Farma"
+    if c.startswith("PERFUMARIA"):
+        return "Perfumaria"
+    return "Outros"
+
+
+CANAIS = ["Alimentar", "Farma", "Perfumaria", "Outros"]
+
+
 def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFrame:
     """Aplica o master data: marca os clientes das redes de Top Contas e trata as redes que contam tudo.
 
     Apoio e Super Nosso (C.REDES_TUDO) entram com toda a venda, de qualquer equipe e qualquer tipo de venda,
     menos VENDAS. Essa venda fica na equipe definida em C.EQUIPE_REDES_TUDO.
     """
+    if "CANAL_PG" in vendas.columns:
+        mapa = {c: canal(c) for c in vendas["CANAL_PG"].astype(str).unique()}
+        vendas = vendas.assign(CANAL=vendas["CANAL_PG"].astype(str).map(mapa).astype("category"))
     if C.VENDEDORES_FORA:
         vendas = vendas[~vendas["VENDEDOR"].astype(str).str.strip().str.upper().isin(C.VENDEDORES_FORA)]
     if "BASE" not in vendas.columns:  # base salva antes desta regra

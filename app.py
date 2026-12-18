@@ -1,6 +1,6 @@
 """Categorias — acompanhamento das categorias do varejo DecMinas.
 
-Painel: filtros (meses, equipe, vendedor, clientes), cartões, insights do mês e tabela por categoria.
+Painel: filtros (meses, equipe, canal, clientes), cartões, insights do mês e tabela por categoria.
 Administração (só a administradora): atualizar base de vendas, master data e metas.
 """
 from __future__ import annotations
@@ -185,18 +185,22 @@ def painel():
     equipes = [e for e in C.EQUIPES_CURTAS if e in set(vendas["EQUIPE"].astype(str))]
     equipe = f2.selectbox("Equipe", ["Todas as equipes"] + equipes)
     base_eq = vendas if equipe == "Todas as equipes" else vendas[vendas["EQUIPE"] == equipe]
-    vendedores = sorted(base_eq["VENDEDOR"].astype(str).unique().tolist())
-    vendedor = f3.selectbox("Vendedor", ["Todos"] + vendedores)
+    tem_canal = "CANAL" in vendas.columns
+    canal = f3.selectbox("Canal", ["Todos os canais"] + (D.CANAIS if tem_canal else []),
+                         help="Farma inclui Farma, Associação, Americanas e Farma Rede. O que não for Alimentar, "
+                              "Farma ou Perfumaria entra em Outros.")
     escopo = f4.selectbox("Clientes", ESCOPOS, help="Só varejo tira os clientes das redes de Top Contas (master data).")
 
+    if not tem_canal:
+        st.caption("Para filtrar por canal, envie a base de vendas de novo em Administração.")
     if not meses:
         st.warning("Escolha pelo menos um mês.")
         return
     meses = sorted(meses)
 
     df = base_eq
-    if vendedor != "Todos":
-        df = df[df["VENDEDOR"] == vendedor]
+    if canal != "Todos os canais":
+        df = df[df["CANAL"] == canal]
     if escopo == "Só varejo":
         df = df[~df["TOP"]]
     elif escopo == "Só redes Top Contas":
@@ -497,7 +501,7 @@ def _segredo(chave: str) -> str | None:
 
 
 def tela_senha() -> None:
-    faixa("Categorias", "Acompanhamento das categorias do varejo.")
+    faixa("Categorias", "Análise de Categorias P&G")
     _, meio, _ = st.columns([1, 1.2, 1])
     with meio:
         with st.form("entrar"):

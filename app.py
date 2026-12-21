@@ -237,8 +237,8 @@ def painel():
     base_eq = vendas if equipe == "Todas as equipes" else vendas[vendas["EQUIPE"] == equipe]
     tem_canal = "CANAL" in vendas.columns
     canal = f3.selectbox("Canal", ["Todos os canais"] + (D.CANAIS if tem_canal else []),
-                         help="Farma inclui Farma, Associação, Americanas e Farma Rede. O que não for Alimentar, "
-                              "Farma ou Perfumaria entra em Outros.")
+                         help="Farma inclui Farma, Farma Rede e as demais associações. Perfumaria, atacado, CK, C&C e o "
+                              "resto entram em Outros.")
     escopo = f4.selectbox("Clientes", ESCOPOS, help="Só varejo tira os clientes das redes de Top Contas (master data).")
 
     if not tem_canal:

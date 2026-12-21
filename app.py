@@ -27,61 +27,85 @@ def n(x) -> str:
 st.set_page_config(page_title="Categorias", page_icon="📊", layout="wide")
 
 # --------------------------------------------------------------------------- visual
-st.markdown(f"""
+# Versão creme com efeito de vidro (aprovada em dez/2026): fundo creme com luzes suaves, painéis translúcidos,
+# azul-marinho nos destaques, rótulos em fonte mono.
+st.markdown("""
 <style>
-.stApp {{ background: {C.BEGE}; }}
-.block-container {{ padding-top: 1rem; max-width: 1250px; }}
-header[data-testid="stHeader"] {{ background: transparent; }}
-.faixa {{ background: {C.AZUL}; color: #fff; border-radius: 14px; padding: 22px 28px; margin-bottom: 18px; }}
-.faixa h1 {{ color: #fff; font-size: 2rem; margin: 0; padding: 0; }}
-.faixa p {{ color: #dfe3ff; margin: 4px 0 0 0; font-size: .95rem; }}
-.card {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 12px; padding: 16px 18px; height: 100%;
-         min-height: 150px; }}
-.card .mixl {{ margin-top: 8px; color: #12123a; font-size: 1.02rem; line-height: 1.3; }}
-.card .mixl .sub {{ font-size: .78rem; color: #777; }}
-.ins .lbl {{ display: block; font-size: .7rem; font-weight: 700; letter-spacing: .04em; color: #999; text-transform: uppercase; margin-top: 6px; }}
-.ins .item {{ display: block; color: #12123a; font-weight: 600; font-size: .82rem; margin: 1px 0 2px 0; }}
-.ins .cli {{ margin-top: 6px; }}
-.card .rot {{ color: #555; font-size: .85rem; }}
-.card .val {{ color: #12123a; font-size: 1.8rem; font-weight: 700; margin: 2px 0; }}
-.card .sub {{ color: #777; font-size: .78rem; }}
-.pill {{ display: inline-block; border-radius: 10px; padding: 1px 8px; font-size: .75rem; font-weight: 600; margin-left: 6px; }}
-.pill.up {{ background: #e3f3e6; color: {C.VERDE}; }}
-.pill.down {{ background: #fbe4e1; color: {C.VERMELHO}; }}
-.pill.mid {{ background: #fdebd6; color: #a35b10; }}
-.pill.info {{ background: #e3e5fb; color: {C.AZUL}; }}
-.barra {{ background: #ece6d8; border-radius: 4px; height: 7px; margin-top: 10px; }}
-.barra > div {{ height: 7px; border-radius: 4px; }}
-.sec {{ color: {C.AZUL}; font-size: 1.25rem; font-weight: 700; margin: 22px 0 8px 0; }}
-.ins .tag {{ font-size: .72rem; font-weight: 700; letter-spacing: .04em; color: #666; }}
-.ins .cat {{ font-weight: 700; color: #12123a; margin: 2px 0; }}
-.ins .val {{ font-size: 1.35rem; }}
-.ins .txt {{ color: #666; font-size: .8rem; margin-top: 4px; }}
-.lin {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 10px; padding: 10px 16px; display: grid;
-       grid-template-columns: 1.8fr 1fr 1.5fr 2.3fr .9fr; align-items: center; gap: 12px; }}
-.lin .nome {{ font-weight: 700; color: #12123a; }}
-.lin .num {{ color: #333; }}
-.cab {{ display: grid; grid-template-columns: 1.8fr 1fr 1.5fr 2.3fr .9fr; gap: 12px; padding: 0 16px 4px 16px;
-       color: #777; font-size: .8rem; }}
-.lin2 {{ background: {C.CREME}; border: 1px solid #e4dccb; border-radius: 10px; padding: 10px 16px; display: grid;
-       grid-template-columns: 1.6fr 1fr 1.1fr .9fr 1fr 1.1fr .9fr; align-items: center; gap: 10px; }}
-.lin2 .nome {{ font-weight: 700; color: #12123a; }}
-.cab2 {{ display: grid; grid-template-columns: 1.6fr 1fr 1.1fr .9fr 1fr 1.1fr .9fr; gap: 10px; padding: 0 16px 4px 16px;
-       color: #777; font-size: .8rem; }}
-.sub2 {{ color: #888; font-size: .75rem; }}
-.cab3 {{ display: grid; grid-template-columns: 1.6fr 3fr 3fr; gap: 10px; padding: 0 16px 2px 16px; }}
-.cab3 .grp {{ color: {C.AZUL}; font-weight: 700; font-size: .8rem; border-bottom: 2px solid {C.AZUL}; padding-bottom: 2px; }}
-.mini {{ display: flex; align-items: center; gap: 10px; }}
-.mini .barra {{ flex: 1; margin-top: 0; }}
-div[data-testid="stExpander"] {{ background: {C.CREME}; border-radius: 10px; margin-top: -6px; }}
-.aviso {{ background: #e3e5fb; color: {C.AZUL}; border-radius: 10px; padding: 3px 12px; font-size: .8rem; font-weight: 600;
-         display: inline-block; }}
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@500;600&display=swap');
+html, body, .stApp, [data-testid="stAppViewContainer"] { font-family: Inter, "Segoe UI", Arial, sans-serif; }
+.stApp { background:
+  radial-gradient(650px 480px at 10% 15%, rgba(255,214,170,.75), rgba(0,0,0,0) 70%),
+  radial-gradient(760px 560px at 92% 8%, rgba(150,160,240,.55), rgba(0,0,0,0) 70%),
+  radial-gradient(900px 650px at 55% 105%, rgba(120,170,255,.35), rgba(0,0,0,0) 70%),
+  linear-gradient(160deg, #F7F1E6 0%, #EFE6D6 60%, #E9E1D3 100%) fixed; }
+/* painel principal como vidro fosco */
+.block-container { max-width: 1320px; margin-top: 1.2rem; margin-bottom: 1.2rem; padding: 1.4rem 2.2rem 2rem !important;
+  border-radius: 28px; background: rgba(255,253,248,.42); border: 1px solid rgba(255,255,255,.85);
+  backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 30px 70px rgba(60,50,30,.12), inset 0 1px 0 rgba(255,255,255,.9); }
+[data-testid="stSidebar"] { background: rgba(255,253,248,.45) !important; border-right: 1px solid rgba(255,255,255,.7) !important;
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); }
+header[data-testid="stHeader"] { background: transparent; }
+.num, .k .v, .big, td { font-variant-numeric: tabular-nums; }
+.mono { font: 600 11px "JetBrains Mono", Consolas, monospace; letter-spacing: .16em; color: #6B6F8F; text-transform: uppercase; }
+.g { color: #1E7B3C; } .r { color: #C0392B; } .mut { color: #8A8EA8; }
+/* topo */
+.hero { position: relative; margin: 0 0 8px 0; }
+.hero svg { display: block; width: 100%; height: 170px; }
+.hero .ml { font: 10px "JetBrains Mono", Consolas, monospace; fill: #9A9EB8; text-anchor: middle; }
+.hero .linha { stroke-dasharray: 3000; stroke-dashoffset: 3000; animation: desenha 2.2s ease-out forwards; }
+.hero .area, .hero .ponto { opacity: 0; animation: aparece .8s ease-out 1.6s forwards; }
+@keyframes desenha { to { stroke-dashoffset: 0; } }
+@keyframes aparece { to { opacity: 1; } }
+.big { font-size: 54px; font-weight: 300; letter-spacing: -.02em; color: #12123A; margin: 4px 0 10px; line-height: 1.1; }
+.big b { font-weight: 700; background: linear-gradient(90deg, #000080, #3C46C8); -webkit-background-clip: text; color: transparent; }
+.chip { display: inline-block; border-radius: 6px; padding: 4px 10px; font-size: 13px; margin-right: 14px; }
+.chip.g { background: rgba(30,123,60,.12); color: #1E7B3C; } .chip.r { background: #FBE4E1; color: #C0392B; }
+.hsub { color: #5B5F7A; font-size: 14px; }
+.titulo { font-size: 30px; font-weight: 700; color: #12123A; margin: 4px 0 2px; }
+/* filtros */
+[data-testid="stWidgetLabel"] p { font: 600 10.5px "JetBrains Mono", Consolas, monospace !important; letter-spacing: .12em;
+  text-transform: uppercase; color: #6B6F8F !important; }
+[data-baseweb="select"] > div { background: rgba(255,255,255,.55) !important; border: 1px solid rgba(255,255,255,.9) !important;
+  border-radius: 20px !important; backdrop-filter: blur(10px); }
+[data-baseweb="tag"] { background: #000080 !important; border-radius: 14px !important; }
+/* cartões */
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 6px 0 22px; }
+.k { border: 1px solid rgba(255,255,255,.9); border-radius: 14px; padding: 16px 18px; background: rgba(255,255,255,.55);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 8px 24px rgba(60,50,30,.06); }
+.k.hi { background: linear-gradient(160deg, rgba(0,0,128,.92), rgba(40,50,190,.85)); border-color: rgba(0,0,128,.6); }
+.k.hi .mono, .k.hi .s { color: #C9CCF0; } .k.hi .v { color: #fff; } .k.hi .g { color: #8CF0B8; } .k.hi .r { color: #FFB3AD; }
+.k .v { font-size: 28px; font-weight: 650; margin: 8px 0 4px; color: #12123A; }
+.k .s { font-size: 12.5px; color: #6B6F8F; }
+.sec { margin: 8px 0 10px; }
+.insg { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px; }
+.ins { border: 1px solid rgba(255,255,255,.9); border-radius: 14px; padding: 14px 16px; background: rgba(255,255,255,.55);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 8px 24px rgba(60,50,30,.06); }
+.ins .lab { font: 600 10.5px "JetBrains Mono", Consolas, monospace; letter-spacing: .14em; }
+.ins .cat { font-size: 16px; font-weight: 650; margin: 6px 0 2px; color: #12123A; }
+.ins .iv { font-size: 20px; font-weight: 650; color: #12123A; } .ins .iv span { font-size: 13px; margin-left: 4px; }
+.ins .it { font-size: 12px; color: #2B2F55; margin-top: 8px; font-weight: 600; }
+.ins .ix { font-size: 12px; color: #6B6F8F; margin-top: 2px; line-height: 1.35; }
+/* tabela */
+.tbl { border: 1px solid rgba(255,255,255,.9); border-radius: 14px; overflow: hidden; background: rgba(255,255,255,.55);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); box-shadow: 0 8px 24px rgba(60,50,30,.06); margin-bottom: 14px; }
+.tbl table { width: 100%; border-collapse: collapse; }
+.tbl th { font: 600 10.5px "JetBrains Mono", Consolas, monospace; letter-spacing: .12em; color: #7A7E98; text-align: left;
+  padding: 12px 18px; border-bottom: 1px solid rgba(0,0,0,.06); background: transparent; }
+.tbl th.grp2 { color: #000080; text-align: center; border-bottom: 2px solid #000080; padding-bottom: 6px; }
+.tbl td { padding: 11px 18px; border-bottom: 1px solid rgba(0,0,0,.05); font-size: 14px; color: #1A1C2E; }
+.tbl tr:last-child td { border-bottom: none; }
+.tbl .n { text-align: right; }
+div[data-testid="stExpander"] { background: rgba(255,255,255,.55); border-radius: 12px; border: 1px solid rgba(255,255,255,.9);
+  backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px); }
+.card { border: 1px solid rgba(255,255,255,.9); border-radius: 14px; padding: 16px 18px; background: rgba(255,255,255,.55); }
 </style>
 """, unsafe_allow_html=True)
 
 
 def faixa(titulo: str, sub: str) -> None:
-    st.markdown(f'<div class="faixa"><h1>{titulo}</h1><p>{sub}</p></div>', unsafe_allow_html=True)
+    """Título de página no estilo creme: rótulo mono pequeno e título grande."""
+    st.markdown(f'<div class="mono">{sub}</div><div class="titulo">{titulo}</div>', unsafe_allow_html=True)
 
 
 # --------------------------------------------------------------------------- acesso
@@ -153,22 +177,46 @@ def dados_atuais():
 ESCOPOS = ["Todos os clientes", "Só varejo", "Só redes Top Contas"]
 
 
-def card(rotulo_: str, valor: str, sub: str = "", pill: str = "", barra: float | None = None, cor: str = C.AZUL):
-    b = ""
-    if barra is not None:
-        b = f'<div class="barra"><div style="width:{max(0, min(barra, 1)) * 100:.0f}%;background:{cor}"></div></div>'
-    st.markdown(f'<div class="card"><div class="rot">{rotulo_}{pill}</div><div class="val">{valor}</div>'
-                f'<div class="sub">{sub}</div>{b}</div>', unsafe_allow_html=True)
-
-
 def pill_var(v, casas=0):
     if v is None or pd.isna(v):
         return ""
-    return f'<span class="pill {"up" if v >= 0 else "down"}">{pct(v, sinal=True, casas=casas)}</span>'
+    return f'<span class="{"g" if v >= 0 else "r"}">{pct(v, sinal=True, casas=casas)}</span>'
 
 
-def cor_ating(a):
-    return C.VERDE if a is not None and not pd.isna(a) and a >= C.ATING_VERDE else C.LARANJA
+def var_txt(v):
+    """Variação com cor: verde se subiu, vermelho se caiu, 'igual' se quase não mudou."""
+    if v is None or pd.isna(v):
+        return '<span class="mut">—</span>'
+    if abs(v) < 0.005:
+        return '<span class="mut">igual</span>'
+    return f'<span class="{"g" if v > 0 else "r"}">{pct(v, sinal=True)}</span>'
+
+
+def grafico_topo(df: pd.DataFrame, meses: list[int]) -> str:
+    """Linha da venda de cada mês (desenha ao abrir a página e fica parada)."""
+    serie = df.groupby("PERIODO")["VALOR"].sum().sort_index()
+    if len(serie) < 2:
+        return ""
+    W, H, TOPO, BASE = 1200, 170, 18, 140
+    mn, mx = float(serie.min()), float(serie.max())
+    alt = (mx - mn) or 1.0
+    pts = [(i * W / (len(serie) - 1), BASE - (float(v) - mn) / alt * (BASE - TOPO)) for i, v in enumerate(serie)]
+    d = f"M{pts[0][0]:.0f},{pts[0][1]:.0f}"
+    for (x0, y0), (x1, y1) in zip(pts, pts[1:]):
+        cx = (x0 + x1) / 2
+        d += f" C{cx:.0f},{y0:.0f} {cx:.0f},{y1:.0f} {x1:.0f},{y1:.0f}"
+    rot = "".join(f'<text x="{min(max(x, 12), W - 12):.0f}" y="{H - 6}" class="ml">{rotulo(p)[:3].lower()}</text>'
+                  for (x, _), p in zip(pts, serie.index))
+    marcas = "".join(f'<circle class="ponto" cx="{x:.0f}" cy="{y:.0f}" r="5" fill="#000080"/>'
+                     f'<circle class="ponto" cx="{x:.0f}" cy="{y:.0f}" r="12" fill="#3C46C8" opacity=".15"/>'
+                     for (x, y), p in zip(pts, serie.index) if p in meses)
+    return (f'<svg viewBox="-10 0 {W + 20} {H}" preserveAspectRatio="none">'
+            '<defs><linearGradient id="lg" x1="0" x2="1"><stop offset="0" stop-color="#000080" stop-opacity=".25"/>'
+            '<stop offset="1" stop-color="#3C46C8" stop-opacity=".9"/></linearGradient>'
+            '<linearGradient id="ar" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#000080" stop-opacity=".10"/>'
+            '<stop offset="1" stop-color="#000080" stop-opacity="0"/></linearGradient></defs>'
+            f'<path class="area" d="{d} L{W},{BASE + 6} L0,{BASE + 6} Z" fill="url(#ar)"/>'
+            f'<path class="linha" d="{d}" fill="none" stroke="url(#lg)" stroke-width="2.5"/>{marcas}{rot}</svg>')
 
 
 def painel():
@@ -178,7 +226,7 @@ def painel():
         st.info("Ainda não há base de vendas no app. A administradora precisa enviar a base em **Administração**.")
         return
 
-    faixa("Categorias", "Análise de Categorias P&G")
+    topo = st.container()  # o topo depende dos filtros, mas aparece acima deles
 
     periodos = sorted(vendas["PERIODO"].unique().tolist())
     f1, f2, f3, f4 = st.columns([2.6, 1.3, 1.6, 1.5])
@@ -196,6 +244,8 @@ def painel():
     if not tem_canal:
         st.caption("Para filtrar por canal, envie a base de vendas de novo em Administração.")
     if not meses:
+        with topo:
+            faixa("Categorias", "Análise de Categorias P&G")
         st.warning("Escolha pelo menos um mês.")
         return
     meses = sorted(meses)
@@ -208,138 +258,143 @@ def painel():
     elif escopo == "Só redes Top Contas":
         df = df[df["TOP"]]
     if df.empty:
+        with topo:
+            faixa("Categorias", "Análise de Categorias P&G")
         st.info("Não há vendas para esse filtro. Uma equipe que só vende para redes de Top Contas, por exemplo, "
                 "não aparece em Só varejo.")
         return
 
-    txt_per = rotulo(meses[0]) if len(meses) == 1 else f"{len(meses)} meses · {rotulo(meses[0])} a {rotulo(meses[-1])}"
-    st.markdown(f'<div style="text-align:right;margin:-6px 0 10px 0"><span class="aviso">'
-                f'{"Mês" if len(meses) == 1 else "Acumulado de"} {txt_per}</span></div>', unsafe_allow_html=True)
-
     k = D.kpis(df, meses, None)
-    mix, ref = D.mix_vs_media(df, meses)
-    vp, _, ant_vp = D.venda_positivacao(df, meses)
+    vp, ref, ant_vp = D.venda_positivacao(df, meses)
     txt_ref = rotulo(ref[0]) if len(ref) == 1 else f"{rotulo(ref[0])} a {rotulo(ref[-1])}"
-    media_mensal = mix["base"].sum() / len(ref) if ref else 0
-    abaixo = int((mix["dif"] < 0).sum())
-
+    curto_ref = (rotulo(ref[0])[:3].lower() if len(ref) == 1
+                 else f"{rotulo(ref[0])[:3].lower()} a {rotulo(ref[-1])[:3].lower()}")
     nome_per = rotulo(meses[0]) if len(meses) == 1 else f"{rotulo(meses[0])} a {rotulo(meses[-1])}"
-    c1, c2, c3, c4 = st.columns(4)
-    with c1:
-        por_mes = k["vendido"] / len(meses)
-        var_media = por_mes / media_mensal - 1 if media_mensal else None
-        sub = f"Média mensal de {txt_ref}: {moeda(media_mensal)}"
-        if var_media is not None:
-            sub = (f"{pct(abs(var_media))} {'acima' if var_media >= 0 else 'abaixo'} da média mensal "
-                   f"de {txt_ref} ({moeda(media_mensal)})")
-            if len(meses) > 1:
-                sub = f"Por mês: {moeda(por_mes)}. " + sub
-        card(f"Vendido em {nome_per}", moeda(k["vendido"]), sub)
-    with c2:
-        if k["dif_ant"] is not None:
-            ant = k["meses_ant"]
-            nome_ant = rotulo(ant[0]) if len(ant) == 1 else f"{rotulo(ant[0])} a {rotulo(ant[-1])}"
-            card(f"Vs. {nome_ant}", moeda(k["dif_ant"], sinal=True),
-                 f"{pct(k['var_ant'], sinal=True, casas=1)} · {nome_ant} vendeu {moeda(k['vend_ant'])}")
-        else:
-            card("Vs. período anterior", "—", "A base não tem o período anterior.")
-    with c3:
+    media_mensal = float(df[df["PERIODO"].isin(ref)]["VALOR"].sum()) / len(ref) if ref else 0
+    por_mes = k["vendido"] / len(meses)
+    var_media = por_mes / media_mensal - 1 if media_mensal else None
+    ins = D.insights(df, meses[-1])
+
+    # ----- topo: gráfico da venda de cada mês, número grande e destaque
+    filtro_txt = " · ".join(x for x in [
+        "TODAS AS EQUIPES" if equipe == "Todas as equipes" else f"EQUIPE {equipe}",
+        "" if canal == "Todos os canais" else canal, "" if escopo == "Todos os clientes" else escopo] if x)
+    with topo:
+        destaque = ""
         vs = vp["venda_mes/venda_media"].dropna()
+        if len(vs):
+            cat_up, cat_dn = vs.idxmax(), vs.idxmin()
+            if var_media is not None and var_media < 0 and vs[cat_dn] < 0:
+                destaque = (f'<span class="chip r">▼ {html.escape(str(cat_dn).title())} puxou a queda: '
+                            f'{pct(vs[cat_dn], sinal=True)} contra a média</span>')
+            elif vs[cat_up] > 0:
+                destaque = (f'<span class="chip g">▲ {html.escape(str(cat_up).title())} puxou a alta: '
+                            f'{pct(vs[cat_up], sinal=True)} contra a média</span>')
+        frase = ""
+        if var_media is not None:
+            frase = f' · <b>{pct(var_media, sinal=True)} {"sobre" if var_media >= 0 else "abaixo d"}a média</b>'
+        st.markdown(
+            f'<div class="hero">{grafico_topo(df, meses)}'
+            f'<div class="mono">Categorias · {nome_per} · {filtro_txt}</div>'
+            f'<div class="big">{moeda(k["vendido"])}{frase}</div>'
+            f'{destaque}<span class="hsub">Média mensal de {curto_ref}: {moeda(media_mensal)} · '
+            f'base até {rotulo(periodos[-1])}</span></div>', unsafe_allow_html=True)
 
-        def linha(cat, cor, seta):
-            r = vp.loc[cat]
-            return (f'<div class="mixl"><span style="color:{cor}">{seta}</span> <b>{html.escape(str(cat).title())}</b>'
-                    f' <span style="color:{cor}">{pct(r["venda_mes/venda_media"], sinal=True)}</span><br>'
-                    f'<span class="sub">média {moeda(r["venda_media"])} → {moeda(r["venda_mes"])}'
-                    f'{" por mês" if len(meses) > 1 else ""}</span></div>')
-        corpo = (linha(vs.idxmax(), C.VERDE, "▲") + linha(vs.idxmin(), C.VERMELHO, "▼")) if len(vs) else ""
-        st.markdown(f'<div class="card"><div class="rot">Venda vs média mensal de {txt_ref}</div>{corpo}</div>',
-                    unsafe_allow_html=True)
-    with c4:
-        txt = (f"{pct(k['compraram'] / k['na_base'])} dos {n(k['na_base'])} clientes que compraram nos últimos "
-               f"{k['base_meses']} meses") if k["na_base"] else ""
-        card("Clientes que compraram", n(k["compraram"]), txt)
+    # ----- cartões
+    if k["dif_ant"] is not None:
+        ant = k["meses_ant"]
+        nome_ant = rotulo(ant[0]) if len(ant) == 1 else f"{rotulo(ant[0])} a {rotulo(ant[-1])}"
+        c2 = (f'<div class="k"><div class="mono">Vs. {nome_ant}</div><div class="v">{moeda(k["dif_ant"], sinal=True)}'
+              f'</div><div class="s">{pill_var(k["var_ant"])} · {nome_ant} vendeu {moeda(k["vend_ant"])}</div></div>')
+    else:
+        c2 = '<div class="k"><div class="mono">Vs. período anterior</div><div class="v">—</div>' \
+             '<div class="s">A base não tem o período anterior.</div></div>'
+    sub1 = (f'{pill_var(var_media)} {"sobre" if (var_media or 0) >= 0 else "abaixo d"}a média de {curto_ref}'
+            if var_media is not None else "")
+    if len(meses) > 1:
+        sub1 = f"{moeda(por_mes)} por mês · " + sub1
+    abaixo = int((vp["venda_mes/venda_media"] < -0.005).sum())
+    ativos = f"{pct(k['compraram'] / k['na_base'])} dos {n(k['na_base'])} ativos em {k['base_meses']} meses" \
+        if k["na_base"] else ""
+    st.markdown(
+        f'<div class="kpis">'
+        f'<div class="k hi"><div class="mono">Vendido em {nome_per}</div><div class="v">{moeda(k["vendido"])}</div>'
+        f'<div class="s">{sub1}</div></div>{c2}'
+        f'<div class="k"><div class="mono">Clientes que compraram</div><div class="v">{n(k["compraram"])}</div>'
+        f'<div class="s">{ativos}</div></div>'
+        f'<div class="k"><div class="mono">Categorias abaixo da média</div>'
+        f'<div class="v" style="color:{"#C26A14" if abaixo else "#1E7B3C"}">{abaixo} de {len(vp)}</div>'
+        f'<div class="s">em venda (R$) contra {curto_ref}</div></div></div>', unsafe_allow_html=True)
 
-    # Insights: último mês escolhido contra o anterior
+    # ----- insights
     ult = meses[-1]
-    ins = D.insights(df, ult)
-    st.markdown(f'<div class="sec">Insights · {rotulo(ult)[:3].lower()} vs {rotulo(D.soma_meses(ult, -1))[:3].lower()}</div>',
+    st.markdown(f'<div class="mono sec">Insights · {rotulo(ult)[:3]} vs {rotulo(D.soma_meses(ult, -1))[:3]}</div>',
                 unsafe_allow_html=True)
     if not ins:
         st.caption("Não há o mês anterior na base para comparar.")
     else:
-        cols = st.columns(4)
-        for col, i in zip(cols, ins):
+        blocos = ""
+        for i in ins:
             up = i["dir"] == "up"
-            seta = f'<span style="color:{C.VERDE if up else C.VERMELHO}">{"▲" if up else "▼"}</span>'
-            with col:
-                st.markdown(
-                    f'<div class="card ins"><div class="tag">{seta} {"CRESCEU" if up else "CAIU"}</div>'
-                    f'<div class="cat">{html.escape(str(i["categoria"]).title())}</div>'
-                    f'<div class="val"><b>{moeda(i["dif"], sinal=True)}</b>{pill_var(i["var"])}</div>'
-                    f'<div class="txt"><span class="lbl">{"Item que mais subiu" if up else "Item que mais caiu"}</span>'
-                    f'<span class="item">{html.escape(i["texto"]["item"].title())}</span>'
-                    f'{html.escape(i["texto"]["frase"])}</div>'
-                    + (f'<div class="txt cli">{html.escape(i["texto"]["clientes"])}</div>' if i["texto"]["clientes"] else "")
-                    + '</div>', unsafe_allow_html=True)
+            t = i["texto"]
+            blocos += (f'<div class="ins"><div class="lab {"g" if up else "r"}">{"▲ CRESCEU" if up else "▼ CAIU"}</div>'
+                       f'<div class="cat">{html.escape(str(i["categoria"]).title())}</div>'
+                       f'<div class="iv">{moeda(i["dif"], sinal=True)} {pill_var(i["var"])}</div>'
+                       f'<div class="it">{html.escape(t["item"].title())}</div>'
+                       f'<div class="ix">{html.escape(t["frase"])}'
+                       + (f' {html.escape(t["clientes"])}' if t["clientes"] else "") + '</div></div>')
+        st.markdown(f'<div class="insg">{blocos}</div>', unsafe_allow_html=True)
 
-    # Tabela por categoria: venda (R$) e positivação (clientes distintos) contra a média dos meses anteriores
-    st.markdown('<div class="sec">Por categoria</div>', unsafe_allow_html=True)
-    por_mes = " por mês" if len(meses) > 1 else ""
-    st.caption(f"Cada categoria em {nome_per}{por_mes}, comparada com a média mensal dos {len(ref)} meses "
-               f"anteriores ({txt_ref}). Positivação = clientes diferentes que compraram a categoria.")
-    st.markdown(f'<div class="cab3"><div></div><div class="grp">Venda (R$)</div><div class="grp">Positivação (clientes)</div></div>'
-                f'<div class="cab2"><div>Categoria</div><div>{nome_per}</div><div>Média {txt_ref}</div><div>Variação</div>'
-                f'<div>{nome_per}</div><div>Média {txt_ref}</div><div>Variação</div></div>', unsafe_allow_html=True)
+    # ----- tabela: venda (R$) e positivação contra a média dos meses anteriores
+    pm = " por mês" if len(meses) > 1 else ""
+    st.markdown(f'<div class="mono sec">Por categoria · {nome_per}{pm} contra a média de {txt_ref}</div>',
+                unsafe_allow_html=True)
+    col_per = rotulo(meses[0])[:3] if len(meses) == 1 else "Por mês"
+    linhas = "".join(
+        f'<tr><td><b>{html.escape(str(cat).title())}</b></td>'
+        f'<td class="n">{moeda(r["venda_mes"])}</td><td class="n mut">{moeda(r["venda_media"])}</td>'
+        f'<td class="n">{var_txt(r["venda_mes/venda_media"])}</td>'
+        f'<td class="n">{n(round(r["cli_mes"]))}</td><td class="n mut">{n(round(r["cli_media"]))}</td>'
+        f'<td class="n">{var_txt(r["cli_mes/cli_media"])}</td></tr>' for cat, r in vp.iterrows())
+    st.markdown(
+        '<div class="tbl"><table><tr><th></th><th class="grp2" colspan="3">Venda (R$)</th>'
+        '<th class="grp2" colspan="3">Positivação (clientes)</th></tr>'
+        f'<tr><th>Categoria</th><th class="n">{col_per}</th><th class="n">Média</th><th class="n">Variação</th>'
+        f'<th class="n">{col_per}</th><th class="n">Média</th><th class="n">Variação</th></tr>{linhas}</table></div>',
+        unsafe_allow_html=True)
 
-    def pill_v(v):
-        if v is None or pd.isna(v):
-            return '<span class="num" style="color:#999">—</span>'
-        if abs(v) < 0.005:
-            return '<span class="pill info">igual</span>'
-        return f'<span class="pill {"up" if v > 0 else "down"}">{pct(v, sinal=True)}</span>'
+    # ----- detalhes de uma categoria
+    with st.expander("Ver detalhes de uma categoria"):
+        cat = st.selectbox("Categoria", list(vp.index), format_func=lambda c: str(c).title())
+        det = D.detalhe_categoria(df, meses, cat)
+        antes = [D.soma_meses(meses[0], -i) for i in range(det["janela"], 0, -1)]
+        nome_antes = f"{rotulo(antes[0])} a {rotulo(antes[-1])}"
+        nome_cat = html.escape(str(cat).title())
+        em_per = f"em {nome_per}" if len(meses) == 1 else f"de {nome_per}"
+        e1, e2 = st.columns(2)
+        with e1:
+            st.markdown('<div class="mono">Itens que mais venderam</div>', unsafe_allow_html=True)
+            for nome, v in det["top"]:
+                st.markdown(f"{html.escape(nome.title())} — **{moeda(v)}**")
+        with e2:
+            st.markdown('<div class="mono">Atenção</div>', unsafe_allow_html=True)
+            st.markdown(f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} de {nome_antes} "
+                        f"não compraram {em_per}")
+            parados = det["lista_parados"]
+            if not parados:
+                st.markdown(f"Nenhum item de {nome_cat} que vendia de {nome_antes} parou de vender {em_per}")
+            else:
+                st.markdown(f"**{len(parados)}** {'item que vendia' if len(parados) == 1 else 'itens que vendiam'} "
+                            f"de {nome_antes} {'parou' if len(parados) == 1 else 'pararam'} de vender {em_per}:")
+                lista = "".join(f"<li>{html.escape(p.title())}</li>" for p in parados[:8])
+                if len(parados) > 8:
+                    lista += f"<li>e mais {len(parados) - 8}</li>"
+                st.markdown(f'<ul style="margin:-6px 0 8px 0;font-size:.85rem;color:#555">{lista}</ul>',
+                            unsafe_allow_html=True)
+            st.markdown(f"Positivação {em_per}: **{pct(det['positivacao'])}** dos clientes que compraram "
+                        f"alguma coisa também compraram {nome_cat}")
 
-    for cat, r in vp.iterrows():
-        st.markdown(
-            f'<div class="lin2"><div class="nome">{html.escape(str(cat).title())}</div>'
-            f'<div class="num"><b>{moeda(r["venda_mes"])}</b></div>'
-            f'<div class="num" style="color:#777">{moeda(r["venda_media"])}</div>'
-            f'<div>{pill_v(r["venda_mes/venda_media"])}</div>'
-            f'<div class="num"><b>{n(round(r["cli_mes"]))}</b></div>'
-            f'<div class="num" style="color:#777">{n(round(r["cli_media"]))}</div>'
-            f'<div>{pill_v(r["cli_mes/cli_media"])}</div></div>',
-            unsafe_allow_html=True)
-        with st.expander("Detalhes", expanded=False):
-            det = D.detalhe_categoria(df, meses, cat)
-            e1, e2 = st.columns(2)
-            with e1:
-                st.caption("ITENS QUE MAIS VENDERAM")
-                for nome, v in det["top"]:
-                    st.markdown(f"{html.escape(nome)} — **{moeda(v)}**")
-            with e2:
-                st.caption("ATENÇÃO")
-                antes = [D.soma_meses(meses[0], -i) for i in range(det["janela"], 0, -1)]
-                nome_antes = f"{rotulo(antes[0])} a {rotulo(antes[-1])}"
-                nome_cat = html.escape(str(cat).title())
-                em_per = f"em {nome_per}" if len(meses) == 1 else f"de {nome_per}"
-                st.markdown(f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} de {nome_antes} "
-                            f"não compraram {em_per}")
-                parados = det["lista_parados"]
-                if not parados:
-                    st.markdown(f"Nenhum item de {nome_cat} que vendia de {nome_antes} parou de vender {em_per}")
-                else:
-                    st.markdown(f"**{len(parados)}** {'item que vendia' if len(parados) == 1 else 'itens que vendiam'} "
-                                f"de {nome_antes} {'parou' if len(parados) == 1 else 'pararam'} de vender {em_per}:")
-                    lista = "".join(f"<li>{html.escape(p.title())}</li>" for p in parados[:8])
-                    if len(parados) > 8:
-                        lista += f"<li>e mais {len(parados) - 8}</li>"
-                    st.markdown(f'<ul style="margin:-6px 0 8px 0;font-size:.85rem;color:#555">{lista}</ul>',
-                                unsafe_allow_html=True)
-                st.markdown(f"Positivação {em_per}: **{pct(det['positivacao'])}** dos clientes que compraram "
-                            f"alguma coisa também compraram {nome_cat}")
-
-    if vendas is not None:
-        st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}.")
+    st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}.")
 
 
 # --------------------------------------------------------------------------- administração
@@ -538,7 +593,6 @@ except Exception:
     _LOGO = ""
 st.markdown("""
 <style>
-[data-testid="stSidebar"] {background-color:#FBF7F0; border-right:1px solid #EADFCD;}
 [data-testid="stSidebarNav"]::before {content:""; display:block; height:64px; margin:0 .5rem 1rem;
   border-radius:14px; background:#000080 url("data:image/png;base64,__LOGO__") center / auto 38px no-repeat;}
 [data-testid="stNavSectionHeader"], [data-testid="stNavSectionHeader"] * {text-transform:uppercase;

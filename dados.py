@@ -221,7 +221,7 @@ def juntar_metas(metas: pd.DataFrame | None, novas: pd.DataFrame) -> pd.DataFram
 # --------------------------------------------------------------------------- cálculos
 def canal(canal_pg: str) -> str:
     """Agrupa o CANAL PG da base: Americanas, Febrafar, Farmarcas, Alimentar, Farma (farma, farma rede e as demais
-    associações) ou Outros (perfumaria, atacado, CK, C&C e o resto)."""
+    associações), Perfumaria ou Outros (atacado, CK, C&C e o resto)."""
     c = str(canal_pg).strip().upper()
     if c.startswith("AMERICANAS"):
         return "Americanas"
@@ -233,10 +233,12 @@ def canal(canal_pg: str) -> str:
         return "Alimentar"
     if c.startswith(("FARMA", "ASSOCIACAO", "ASSOCIAÇÃO")):
         return "Farma"
+    if c.startswith("PERFUMARIA"):
+        return "Perfumaria"
     return "Outros"
 
 
-CANAIS = ["Alimentar", "Farma", "Americanas", "Febrafar", "Farmarcas", "Outros"]
+CANAIS = ["Alimentar", "Farma", "Americanas", "Febrafar", "Farmarcas", "Perfumaria", "Outros"]
 
 
 def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFrame:

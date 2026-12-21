@@ -133,7 +133,8 @@ def _mtime(p) -> float:
 
 
 @st.cache_data(show_spinner="Carregando a base…")
-def carregar_tudo(_m1: float, _m2: float, _m3: float):
+def carregar_tudo(m1: float, m2: float, m3: float, versao: str):
+    """Os parâmetros só servem para refazer a leitura quando um arquivo ou a regra (versao) muda."""
     vendas = D.carregar(D.ARQ_VENDAS)
     master = D.carregar(D.ARQ_MASTER)
     metas = D.carregar(D.ARQ_METAS)
@@ -170,7 +171,24 @@ def guardar(caminho) -> None:
 
 def dados_atuais():
     restaurar_guardados()
-    return carregar_tudo(_mtime(D.ARQ_VENDAS), _mtime(D.ARQ_MASTER), _mtime(D.ARQ_METAS))
+    return carregar_tudo(_mtime(D.ARQ_VENDAS), _mtime(D.ARQ_MASTER), _mtime(D.ARQ_METAS), _versao_regras())
+
+
+def _versao_regras() -> str:
+    """Muda sempre que dados.py ou config.py mudam, para o app não usar a base processada com regras antigas."""
+    import hashlib
+    h = hashlib.md5()
+    for arq in ("dados.py", "config.py"):
+        try:
+            h.update((Path(__file__).parent / arq).read_bytes())
+        except Exception:
+            pass
+    try:
+        h.update(repr(sorted(C.EQUIPE_CURTA.items())).encode())
+        h.update(repr(sorted(C.VENDEDORES_FORA)).encode() + str(C.EQUIPE_REDES_TUDO).encode())
+    except Exception:
+        pass
+    return h.hexdigest()
 
 
 # --------------------------------------------------------------------------- painel
@@ -237,8 +255,8 @@ def painel():
     base_eq = vendas if equipe == "Todas as equipes" else vendas[vendas["EQUIPE"] == equipe]
     tem_canal = "CANAL" in vendas.columns
     canal = f3.selectbox("Canal", ["Todos os canais"] + (D.CANAIS if tem_canal else []),
-                         help="Farma inclui Farma, Farma Rede e as demais associações. Perfumaria, atacado, CK, C&C e o "
-                              "resto entram em Outros.")
+                         help="Farma inclui Farma, Farma Rede e as demais associações. Atacado, CK, C&C e o resto "
+                              "entram em Outros.")
     escopo = f4.selectbox("Clientes", ESCOPOS, help="Só varejo tira os clientes das redes de Top Contas (master data).")
 
     if not tem_canal:

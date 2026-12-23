@@ -14,6 +14,7 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
+import alerta as A
 import config as C
 import dados as D
 import persist
@@ -146,7 +147,7 @@ def carregar_tudo(m1: float, m2: float, m3: float, versao: str):
 @st.cache_resource(show_spinner="Trazendo a base guardada…")
 def restaurar_guardados() -> list[str]:
     """Quando o app liga de novo, traz do repositório privado de dados os arquivos que sumiram do disco."""
-    faltando = [p.name for p in (D.ARQ_VENDAS, D.ARQ_MASTER, D.ARQ_METAS) if not p.exists()]
+    faltando = [p.name for p in (D.ARQ_VENDAS, D.ARQ_MASTER, D.ARQ_METAS, A.ARQ_ENVIOS) if not p.exists()]
     if not faltando or not persist.ativo():
         return []
     try:
@@ -282,6 +283,15 @@ def painel():
                 "não aparece em Só varejo.")
         return
 
+    # Mês em andamento (base com DATAVENDA): os outros meses entram só do dia 1 até o mesmo dia, para comparar igual.
+    graf_df = df
+    andamento = D.mes_em_andamento(vendas)
+    ate_dia = None
+    if andamento and meses == [andamento[0]]:
+        df, cortou = D.ate_o_dia(df, *andamento)
+        if cortou:
+            ate_dia = andamento[1]
+
     k = D.kpis(df, meses, None)
     vp, ref, ant_vp = D.venda_positivacao(df, meses)
     txt_ref = rotulo(ref[0]) if len(ref) == 1 else f"{rotulo(ref[0])} a {rotulo(ref[-1])}"
@@ -312,10 +322,10 @@ def painel():
         if var_media is not None:
             frase = f' · <b>{pct(var_media, sinal=True)} {"sobre" if var_media >= 0 else "abaixo d"}a média</b>'
         st.markdown(
-            f'<div class="hero">{grafico_topo(df, meses)}'
+            f'<div class="hero">{grafico_topo(graf_df, meses)}'
             f'<div class="mono">Categorias · {nome_per} · {filtro_txt}</div>'
             f'<div class="big">{moeda(k["vendido"])}{frase}</div>'
-            f'{destaque}<span class="hsub">Média mensal de {curto_ref}: {moeda(media_mensal)} · '
+            f'{destaque}<span class="hsub">{"Média de " + curto_ref + " até o dia " + str(ate_dia) if ate_dia else "Média mensal de " + curto_ref}: {moeda(media_mensal)} · '
             f'base até {rotulo(periodos[-1])}</span></div>', unsafe_allow_html=True)
 
     # ----- cartões
@@ -367,6 +377,9 @@ def painel():
     pm = " por mês" if len(meses) > 1 else ""
     st.markdown(f'<div class="mono sec">Por categoria · {nome_per}{pm} contra a média de {txt_ref}</div>',
                 unsafe_allow_html=True)
+    if ate_dia:
+        st.caption(f"{rotulo(meses[0])} ainda está em andamento, com vendas até o dia {ate_dia}. Por isso a média, "
+                   f"o mês anterior e os insights usam só do dia 1 ao dia {ate_dia} de cada mês.")
     col_per = rotulo(meses[0])[:3] if len(meses) == 1 else "Por mês"
     linhas = "".join(
         f'<tr><td><b>{html.escape(str(cat).title())}</b></td>'
@@ -412,7 +425,8 @@ def painel():
             st.markdown(f"Positivação {em_per}: **{pct(det['positivacao'])}** dos clientes que compraram "
                         f"alguma coisa também compraram {nome_cat}")
 
-    st.caption(f"Base com vendas de {rotulo(periodos[0])} a {rotulo(periodos[-1])}.")
+    fim_base = rotulo(periodos[-1]) + (f" (até o dia {andamento[1]})" if andamento else "")
+    st.caption(f"Base com vendas de {rotulo(periodos[0])} a {fim_base}.")
 
 
 # --------------------------------------------------------------------------- administração
@@ -420,9 +434,9 @@ def admin():
     faixa("Administração", "Atualizar a base de vendas e o master data. Só a administradora vê esta área.")
     vendas, master, metas = dados_atuais()
     if C.USAR_METAS:
-        t1, t2, t3 = st.tabs(["Base de vendas", "Master data", "Metas"])
+        t1, t2, t4, t3 = st.tabs(["Base de vendas", "Master data", "E-mail do meio do mês", "Metas"])
     else:
-        t1, t2 = st.tabs(["Base de vendas", "Master data"])
+        t1, t2, t4 = st.tabs(["Base de vendas", "Master data", "E-mail do meio do mês"])
         t3 = None
 
     with t1:
@@ -432,21 +446,33 @@ def admin():
                         f"total **{moeda(vendas['VALOR'].sum())}**.")
         else:
             st.markdown("Ainda não há base de vendas.")
-        st.caption("Envie a planilha da integração (SQL_INTEGRAÇÃO), em .xlsx ou .csv. Ela substitui a base inteira. "
-                   "Apoio e Super Nosso entram com toda a venda (menos VENDAS) quando o master data está carregado.")
+        st.caption("Envie a planilha da integração (SQL_INTEGRAÇÃO), em .xlsx ou .csv. Os meses que vierem no arquivo "
+                   "substituem os mesmos meses da base; os outros continuam. Assim dá para mandar o ano inteiro de uma "
+                   "vez ou, no dia a dia, só o arquivo do mês atual. Apoio e Super Nosso entram com toda a venda "
+                   "(menos VENDAS) quando o master data está carregado.")
         arq = st.file_uploader("Base de vendas", type=["xlsx", "xls", "csv"], key="up_vendas")
         if arq is not None and st.button("Atualizar base de vendas", type="primary"):
             try:
                 with st.spinner("Lendo a planilha… a base grande leva cerca de 1 minuto."):
-                    df, res = D.ler_vendas(arq, arq.name)
+                    nova, res = D.ler_vendas(arq, arq.name)
+                    df, info = D.juntar_vendas(D.carregar(D.ARQ_VENDAS), nova)
                     D.salvar(df, D.ARQ_VENDAS)
                 carregar_tudo.clear()
                 guardar(D.ARQ_VENDAS)
+                novos = info["meses_novos"]
+                st.success(f"Base atualizada: {rotulo(novos[0])}" + (f" a {rotulo(novos[-1])}" if len(novos) > 1 else "")
+                           + f" com {n(info['linhas_usadas'])} linhas, total {moeda(info['total_novos'])}. "
+                           f"A base agora vai de {rotulo(info['meses'][0])} a {rotulo(info['meses'][-1])}.")
                 fora = ", ".join(f"{k}: {n(v)}" for k, v in res["fora_tipo"].items())
-                st.success(f"Base atualizada: {n(res['linhas_usadas'])} linhas de {rotulo(res['meses'][0])} a "
-                           f"{rotulo(res['meses'][-1])}, total {moeda(res['total'])}.")
                 st.caption(f"Linhas lidas: {n(res['linhas_lidas'])}. Fora por tipo de venda: {fora or 'nenhuma'}. "
-                           f"Fora por categoria: {n(res['fora_categoria'])}. Fora por equipe: {n(res['fora_equipe'])}.")
+                           f"Fora por categoria: {n(info['fora_categoria'])}. Fora por equipe: {n(res['fora_equipe'])}. "
+                           + ("Com a data da venda." if res["tem_data"] else "Sem a data da venda (DATAVENDA)."))
+                if info["sem_categoria_itens"]:
+                    st.warning(f"Itens sem categoria ({moeda(info['sem_categoria_valor'])}), que ficam como "
+                               f"SEM CATEGORIA: " + "; ".join(info["sem_categoria_itens"][:8])
+                               + ". Inclua a coluna de marca na SQL para eles entrarem na categoria certa.")
+                vendas_novas, _, _ = dados_atuais()
+                envio_automatico(vendas_novas)
             except Exception as e:
                 st.error(f"Não consegui ler a base: {e}")
 
@@ -471,9 +497,78 @@ def admin():
             except Exception as e:
                 st.error(f"Não consegui ler o master data: {e}")
 
+    with t4:
+        aba_email(vendas)
+
     if t3 is not None:
         with t3:
             aba_metas(vendas, metas)
+
+
+def envio_automatico(vendas) -> None:
+    """Depois de atualizar a base: do dia 15 em diante, o primeiro envio do mês manda o e-mail aos supervisores."""
+    if vendas is None:
+        return
+    sit = A.situacao(vendas)
+    if not sit.get("automatico"):
+        return
+    ok, motivo = A.pronto()
+    if not ok:
+        st.warning(f"O e-mail do meio do mês não saiu: {motivo}")
+        return
+    with st.spinner("Mandando o e-mail do meio do mês para os supervisores…"):
+        feitos, erros = A.enviar_todos(vendas, sit["periodo"], sit["dia"])
+    if feitos:
+        guardar(A.registrar_envio(sit["periodo"], sit["dia"], feitos))
+        st.success(f"E-mail do meio do mês enviado para: {', '.join(feitos)}.")
+    for e in erros:
+        st.error(f"E-mail não enviado: {e}")
+
+
+def aba_email(vendas) -> None:
+    st.caption(f"Do dia {C.ALERTA_DIA} em diante, a primeira base do mês enviada aqui manda um e-mail para cada "
+               f"supervisor, só com a equipe dele. Entram as categorias {pct(C.ALERTA_QUEDA)} ou mais abaixo da média "
+               f"e com perda de pelo menos {moeda(C.ALERTA_PERDA_MIN)}.")
+    if vendas is None:
+        st.info("Ainda não há base de vendas.")
+        return
+    ok, motivo = A.pronto()
+    if not ok:
+        st.warning(motivo)
+    sit = A.situacao(vendas)
+    if not sit["pode"]:
+        st.info(sit["motivo"])
+        return
+    periodo, dia = sit["periodo"], sit["dia"]
+    if sit.get("ja"):
+        j = sit["ja"]
+        st.markdown(f"E-mail de {rotulo(periodo)} **já enviado** em {j['em']} (vendas até o dia {j['dia']}) "
+                    f"para: {', '.join(j['equipes'])}.")
+    elif dia < C.ALERTA_DIA:
+        st.markdown(f"A base vai até **{dia:02d}/{periodo % 100:02d}**. O e-mail sai quando a base passar do dia "
+                    f"{C.ALERTA_DIA}. Abaixo está a prévia de hoje.")
+    emails = A.supervisores()
+    calc = A.calcular(vendas, periodo, dia)
+    sem = [e for e in calc if e not in emails]
+    if sem:
+        st.caption("Sem e-mail nos Secrets (não recebem): " + ", ".join(sem) + ".")
+    if not calc:
+        return
+    eq = st.selectbox("Prévia do e-mail de", list(calc))
+    st.markdown(f"**Assunto:** {html.escape(A.assunto(eq, calc[eq], periodo, dia))}")
+    import streamlit.components.v1 as components
+    components.html(A.corpo_html(eq, calc[eq], periodo, dia), height=900, scrolling=True)
+    if ok:
+        confirmar = st.checkbox(f"Quero mandar agora o e-mail de {rotulo(periodo)} (até o dia {dia}) para todos os "
+                                "supervisores com e-mail")
+        if st.button("Enviar agora", disabled=not confirmar):
+            with st.spinner("Enviando…"):
+                feitos, erros = A.enviar_todos(vendas, periodo, dia)
+            if feitos:
+                guardar(A.registrar_envio(periodo, dia, feitos))
+                st.success(f"Enviado para: {', '.join(feitos)}.")
+            for e in erros:
+                st.error(f"E-mail não enviado: {e}")
 
 
 def aba_metas(vendas, metas):

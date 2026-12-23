@@ -41,3 +41,25 @@ Este repositório de código é público, por isso os dados nunca vão para ele.
 GITHUB_TOKEN = "github_pat_..."         # Contents: Read and write, só no repositório de dados
 GITHUB_REPO_DADOS = "usuario/repositorio-de-dados"
 ```
+
+## Base de vendas: ano inteiro ou só o mês atual
+Os meses que vierem no arquivo substituem os mesmos meses da base guardada; os outros continuam.
+Dá para enviar o ano inteiro de uma vez ou, no dia a dia, só o arquivo do mês em andamento.
+Com a coluna `DATAVENDA`, o mês em andamento é comparado com os 3 meses anteriores até o mesmo dia.
+A categoria vem da coluna `CATEGORIA`; sem ela, do código do produto já conhecido na base e, para produto novo, da coluna `MARCA`.
+
+## E-mail do meio do mês
+Do dia 15 em diante, a primeira base do mês enviada na Administração manda um e-mail para cada supervisor,
+só com a equipe dele: categorias 15% ou mais abaixo da média (até o mesmo dia dos 3 meses anteriores) e com
+perda de pelo menos R$ 5 mil. A aba "E-mail do meio do mês" mostra a prévia e permite reenviar.
+
+```
+[email]
+remetente = "conta Google que envia"
+senha_app = "senha de app dessa conta"
+nome = "Categorias DecMinas"
+copia = ["quem recebe cópia de todos"]
+
+[supervisores]
+"Nome curto da equipe" = "e-mail do supervisor"
+```

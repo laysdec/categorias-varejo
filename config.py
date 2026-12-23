@@ -69,6 +69,14 @@ ATING_VERDE = 0.85
 COLS_VENDAS = [
     "ANO", "MES", "CODPESSOACLIENTE", "NOMECOMPLETOCLIENTE", "CIDADE",
     "NOMECOMPLETOEQUIPE", "SEQPRODUTO", "DESCCOMPLETA", "NOMECOMPLETOREPRES",
-    "TIPOVENDA", "VALOR", "CATEGORIA",
+    "TIPOVENDA", "VALOR",
 ]
+# Opcionais: DATAVENDA (dia da venda, para comparar o mês em andamento até o mesmo dia) e
+# CATEGORIA ou MARCA. Sem categoria, o app acha pelo código do produto (SEQPRODUTO) nos meses já guardados.
+
+# E-mail de meio de mês para os supervisores.
+ALERTA_DIA = 15          # a partir deste dia do mês, a primeira base enviada dispara o e-mail
+ALERTA_QUEDA = 0.15      # categoria entra no alerta com venda 15% ou mais abaixo da média
+ALERTA_PERDA_MIN = 5000  # e com perda de pelo menos R$ 5 mil contra a média
+
 COLS_MASTER = ["COD DEC", "REDE"]

@@ -69,7 +69,11 @@ def _ler_planilha(arquivo, nome: str) -> pd.DataFrame:
 
 
 def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
-    """Limpa a base de vendas e devolve (base, resumo do que entrou e saiu)."""
+    """Limpa a base de vendas e devolve (base, resumo do que entrou e saiu).
+
+    DATAVENDA, CATEGORIA e MARCA são opcionais. Sem categoria, ela fica vazia aqui e é preenchida em
+    juntar_vendas pelo código do produto.
+    """
     df = bruto.copy()
     df.columns = [str(c).strip().upper() for c in df.columns]
     faltando = [c for c in C.COLS_VENDAS if c not in df.columns]
@@ -77,17 +81,34 @@ def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         raise ValueError("A base de vendas não tem as colunas: " + ", ".join(faltando))
 
     for col in ["MES", "NOMECOMPLETOEQUIPE", "DESCCOMPLETA", "NOMECOMPLETOREPRES",
-                "TIPOVENDA", "CATEGORIA", "NOMECOMPLETOCLIENTE", "CIDADE"]:
+                "TIPOVENDA", "NOMECOMPLETOCLIENTE", "CIDADE"]:
         df[col] = df[col].astype(str).str.strip()
     df["TIPOVENDA"] = df["TIPOVENDA"].str.upper()
-    df["CATEGORIA"] = df["CATEGORIA"].str.upper()
+    col_cat = "CATEGORIA" if "CATEGORIA" in df.columns else ("MARCA" if "MARCA" in df.columns else None)
+    if col_cat:
+        cat = df[col_cat].astype("string").str.strip().str.upper()
+        df["CATEGORIA"] = cat.where(~cat.isin(["", "NAN", "NONE", "<NA>"]))
+    else:
+        df["CATEGORIA"] = pd.Series(pd.NA, index=df.index, dtype="string")
+    # A coluna CATEGORIA manda. A MARCA da SQL só vale para produto que a base ainda não conhece
+    # (o nome da marca pode não ser igual ao da categoria usada no app).
+    cat_fixa = col_cat == "CATEGORIA"
     df["VALOR"] = pd.to_numeric(df["VALOR"], errors="coerce").fillna(0.0)
+
+    if "DATAVENDA" in df.columns:
+        d = df["DATAVENDA"]
+        data = d if pd.api.types.is_datetime64_any_dtype(d) else pd.to_datetime(d, errors="coerce", dayfirst=True)
+        df["DATA"] = pd.to_datetime(data, errors="coerce").dt.normalize()
+    else:
+        df["DATA"] = pd.NaT
 
     mes = df["MES"].map(_mes_numero)
     ano = pd.to_numeric(df["ANO"], errors="coerce")
     df["PERIODO"] = (ano * 100 + mes).astype("Int64")
+    pela_data = (df["DATA"].dt.year * 100 + df["DATA"].dt.month).astype("Int64")
+    df["PERIODO"] = df["PERIODO"].fillna(pela_data)
 
-    resumo = {"linhas_lidas": len(df)}
+    resumo = {"linhas_lidas": len(df), "tem_data": bool(df["DATA"].notna().any()), "tem_categoria": bool(col_cat)}
     # Guarda toda linha que não seja VENDAS. BASE marca a regra geral (8 equipes, VENDA + DEVOLUCAO);
     # as demais linhas só entram depois, para os clientes das redes que contam tudo (Apoio e Super Nosso).
     base = df["TIPOVENDA"].isin(C.TIPOS_VENDA) & df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)
@@ -95,13 +116,12 @@ def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     resumo["fora_equipe"] = int((df["TIPOVENDA"].isin(C.TIPOS_VENDA) & ~df["NOMECOMPLETOEQUIPE"].isin(C.EQUIPES)).sum())
     df = df.assign(BASE=base)
     df = df[~df["TIPOVENDA"].isin(C.TIPOS_NUNCA)]
-    resumo["fora_categoria"] = int(df["CATEGORIA"].isin(C.CATEGORIAS_FORA).sum())
-    df = df[~df["CATEGORIA"].isin(C.CATEGORIAS_FORA)]
     resumo["sem_mes"] = int(df["PERIODO"].isna().sum())
     df = df[df["PERIODO"].notna()]
 
     df = pd.DataFrame({
         "PERIODO": df["PERIODO"].astype("int32"),
+        "DATA": df["DATA"].astype("datetime64[ns]"),
         "COD_CLIENTE": pd.to_numeric(df["CODPESSOACLIENTE"], errors="coerce").fillna(0).astype("int64"),
         "CLIENTE": df["NOMECOMPLETOCLIENTE"].astype("category"),
         "CIDADE": df["CIDADE"].astype("category"),
@@ -109,17 +129,99 @@ def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
         "VENDEDOR": df["NOMECOMPLETOREPRES"].astype("category"),
         "SKU": pd.to_numeric(df["SEQPRODUTO"], errors="coerce").fillna(0).astype("int64"),
         "ITEM": df["DESCCOMPLETA"].astype("category"),
-        "CATEGORIA": df["CATEGORIA"].astype("category"),
+        "CATEGORIA": df["CATEGORIA"].astype("string"),
         "TIPOVENDA": df["TIPOVENDA"].astype("category"),
         "CANAL_PG": (df["CANAL PG"].astype(str).str.strip().str.upper() if "CANAL PG" in df.columns
                      else pd.Series("", index=df.index)).astype("category"),
         "VALOR": df["VALOR"].astype("float64"),
         "BASE": df["BASE"].astype(bool),
+        "CAT_FIXA": cat_fixa,
     })
-    resumo["linhas_usadas"] = int(df["BASE"].sum())
     resumo["meses"] = sorted(df["PERIODO"].unique().tolist())
-    resumo["total"] = float(df.loc[df["BASE"], "VALOR"].sum())
     return df.reset_index(drop=True), resumo
+
+
+def juntar_vendas(antiga: pd.DataFrame | None, nova: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
+    """Os meses que vierem no arquivo novo substituem os mesmos meses da base guardada; os outros ficam.
+
+    Assim a base do ano inteiro e o arquivo pequeno só do mês atual entram pelo mesmo lugar.
+    Linhas sem a coluna CATEGORIA recebem a categoria do mesmo produto (SEQPRODUTO) já conhecida na base;
+    produto novo fica com a MARCA da SQL, se ela vier, ou como SEM CATEGORIA.
+    """
+    meses_novos = set(nova["PERIODO"].unique().tolist())
+    # Categoria de cada produto já conhecida: base guardada inteira (antes de tirar os meses trocados)
+    # mais as linhas novas que vieram com a coluna CATEGORIA.
+    fontes = [nova.loc[nova["CAT_FIXA"], ["SKU", "CATEGORIA"]]] if "CAT_FIXA" in nova.columns else []
+    if antiga is not None and len(antiga):
+        fontes.insert(0, antiga[["SKU", "CATEGORIA"]].astype({"CATEGORIA": "string"}))
+    conhecida = (pd.concat(fontes).dropna(subset=["CATEGORIA"])
+                 .loc[lambda x: x["CATEGORIA"] != "SEM CATEGORIA"]
+                 .drop_duplicates("SKU", keep="last").set_index("SKU")["CATEGORIA"]) if fontes else pd.Series(dtype="string")
+    nova = nova.copy()
+    if "CAT_FIXA" in nova.columns:
+        livre = ~nova["CAT_FIXA"]
+        achada = nova.loc[livre, "SKU"].map(conhecida)
+        nova.loc[livre, "CATEGORIA"] = achada.fillna(nova.loc[livre, "CATEGORIA"])
+        nova = nova.drop(columns="CAT_FIXA")
+    partes = [nova]
+    mantidos = []
+    if antiga is not None and len(antiga):
+        resto = antiga[~antiga["PERIODO"].isin(meses_novos)].copy()
+        if "DATA" not in resto.columns:
+            resto["DATA"] = pd.NaT
+        mantidos = sorted(resto["PERIODO"].unique().tolist())
+        partes.insert(0, resto)
+    cols = list(nova.columns)
+    df = pd.concat([p[cols].assign(**{c: p[c].astype(str) for c in
+                                      ["CLIENTE", "CIDADE", "EQUIPE", "VENDEDOR", "ITEM", "TIPOVENDA", "CANAL_PG"]},
+                                   CATEGORIA=p["CATEGORIA"].astype("string"))
+                    for p in partes], ignore_index=True)
+    df["DATA"] = pd.to_datetime(df["DATA"], errors="coerce")
+
+    ainda_sem = df["CATEGORIA"].isna() & df["PERIODO"].isin(meses_novos)
+    info = {"meses_novos": sorted(meses_novos), "meses_mantidos": mantidos,
+            "sem_categoria_itens": sorted(df.loc[ainda_sem, "ITEM"].unique().tolist())[:20],
+            "sem_categoria_valor": float(df.loc[ainda_sem & df["BASE"], "VALOR"].sum())}
+    df["CATEGORIA"] = df["CATEGORIA"].fillna("SEM CATEGORIA")
+    # As categorias fora do app (Herbal, Aussie, Phebo) ficam guardadas para o app lembrar dos produtos delas;
+    # saem das análises em marcar_top.
+    info["fora_categoria"] = int(df["CATEGORIA"].isin(C.CATEGORIAS_FORA).sum())
+    for c in ["CLIENTE", "CIDADE", "EQUIPE", "VENDEDOR", "ITEM", "CATEGORIA", "TIPOVENDA", "CANAL_PG"]:
+        df[c] = df[c].astype(str).astype("category")
+    df = df.sort_values(["PERIODO"], kind="stable").reset_index(drop=True)
+    info["linhas_usadas"] = int(df.loc[df["PERIODO"].isin(meses_novos), "BASE"].sum())
+    info["total_novos"] = float(df.loc[df["PERIODO"].isin(meses_novos) & df["BASE"], "VALOR"].sum())
+    info["meses"] = sorted(df["PERIODO"].unique().tolist())
+    return df, info
+
+
+def mes_em_andamento(df: pd.DataFrame) -> tuple[int, int] | None:
+    """Se o último mês da base ainda não fechou, devolve (mês, último dia com venda). Precisa da DATAVENDA."""
+    if df is None or df.empty or "DATA" not in df.columns:
+        return None
+    ult = int(df["PERIODO"].max())
+    datas = df.loc[df["PERIODO"] == ult, "DATA"].dropna()
+    if datas.empty:
+        return None
+    fim = datas.max()
+    if fim.day >= fim.days_in_month:
+        return None
+    return ult, int(fim.day)
+
+
+def ate_o_dia(df: pd.DataFrame, periodo: int, dia: int) -> tuple[pd.DataFrame, bool]:
+    """Para comparar um mês em andamento: nos outros meses, fica só a venda do dia 1 até o mesmo dia.
+
+    Só corta quando os 3 meses de comparação têm a data da venda; senão devolve a base inteira e False.
+    """
+    data = df["DATA"]
+    com_data = set(df.loc[data.notna(), "PERIODO"].unique().tolist())
+    refs = [soma_meses(periodo, -i) for i in range(1, C.MESES_MEDIA + 1)]
+    if not set(refs) <= com_data:  # sem a data nos 3 meses de comparação, não dá para comparar dia a dia
+        return df, False
+    cortar = (df["PERIODO"] != periodo) & df["PERIODO"].isin(com_data)
+    manter = ~cortar | (data.dt.day <= dia)
+    return df[manter], True
 
 
 def ler_vendas(arquivo, nome: str) -> tuple[pd.DataFrame, dict]:
@@ -250,6 +352,8 @@ def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFram
     if "CANAL_PG" in vendas.columns:
         mapa = {c: canal(c) for c in vendas["CANAL_PG"].astype(str).unique()}
         vendas = vendas.assign(CANAL=vendas["CANAL_PG"].astype(str).map(mapa).astype("category"))
+    if "CATEGORIA" in vendas.columns:
+        vendas = vendas[~vendas["CATEGORIA"].astype(str).isin(C.CATEGORIAS_FORA)]
     if C.VENDEDORES_FORA:
         vendas = vendas[~vendas["VENDEDOR"].astype(str).str.strip().str.upper().isin(C.VENDEDORES_FORA)]
     if "BASE" not in vendas.columns:  # base salva antes desta regra

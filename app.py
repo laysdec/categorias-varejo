@@ -551,9 +551,9 @@ def aba_email(vendas) -> None:
         j = sit["ja"]
         st.markdown(f"E-mail de {rotulo(periodo)} **já enviado** em {j['em']} (vendas até o dia {j['dia']}) "
                     f"para: {', '.join(j['equipes'])}.")
-    elif not teste and dia < C.ALERTA_DIA:
-        st.markdown(f"A base vai até **{dia:02d}/{periodo % 100:02d}**. O e-mail sai quando a base passar do dia "
-                    f"{C.ALERTA_DIA}. Abaixo está a prévia de hoje.")
+    elif not teste and (periodo != A.mes_atual() or A.dia_de_hoje() < C.ALERTA_DIA):
+        st.markdown(f"A base vai até **{dia:02d}/{periodo % 100:02d}**. O e-mail sai sozinho na primeira base que você "
+                    f"enviar a partir do dia {C.ALERTA_DIA}. Abaixo está a prévia de hoje.")
     emails = A.supervisores()
     calc = A.calcular(vendas, periodo, dia)
     sem = [e for e in calc if e not in emails]

@@ -49,7 +49,7 @@ Com a coluna `DATAVENDA`, o mês em andamento é comparado com os 3 meses anteri
 A categoria vem da coluna `CATEGORIA`; sem ela, do código do produto já conhecido na base e, para produto novo, da coluna `MARCA`.
 
 ## E-mail do meio do mês
-Do dia 15 em diante, a primeira base do mês enviada na Administração manda um e-mail para cada supervisor,
+Do dia 16 em diante, a primeira base do mês enviada na Administração manda um e-mail para cada supervisor,
 só com a equipe dele: categorias com positivação (clientes distintos) 15% ou mais abaixo da média (até o mesmo
 dia dos 3 meses anteriores) e pelo menos 5 clientes a menos. As equipes listadas em `alerta_por_valor` nos
 Secrets são avaliadas pela venda em R$ (15% ou mais abaixo e perda de pelo menos R$ 5 mil). A aba "E-mail do meio do mês" mostra a prévia e permite reenviar.

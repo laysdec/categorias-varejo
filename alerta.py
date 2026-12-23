@@ -88,6 +88,10 @@ def _fuso():
         return None
 
 
+def dia_de_hoje() -> int:
+    return datetime.now(_fuso()).day
+
+
 def mes_atual() -> int:
     hoje = datetime.now(_fuso())
     return hoje.year * 100 + hoje.month
@@ -104,7 +108,7 @@ def situacao(vendas: pd.DataFrame) -> dict:
         return {"pode": False, "periodo": periodo, "dia": dia,
                 "motivo": "Os 3 meses de comparação ainda não têm a data da venda. Envie a base com DATAVENDA."}
     ja = envios().get(str(periodo))
-    automatico = (periodo == mes_atual() and dia >= C.ALERTA_DIA and not ja)
+    automatico = (periodo == mes_atual() and dia_de_hoje() >= C.ALERTA_DIA and not ja)
     return {"pode": True, "periodo": periodo, "dia": dia, "ja": ja, "automatico": automatico}
 
 

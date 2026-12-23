@@ -75,7 +75,7 @@ COLS_VENDAS = [
 # CATEGORIA ou MARCA. Sem categoria, o app acha pelo código do produto (SEQPRODUTO) nos meses já guardados.
 
 # E-mail de meio de mês para os supervisores.
-ALERTA_DIA = 15          # a partir deste dia do mês, a primeira base enviada dispara o e-mail
+ALERTA_DIA = 16          # a partir deste dia do mês (data de hoje), a primeira base enviada dispara o e-mail
 ALERTA_QUEDA = 0.15      # categoria entra no alerta com venda 15% ou mais abaixo da média
 ALERTA_PERDA_MIN = 5000  # e com perda de pelo menos R$ 5 mil contra a média (equipes avaliadas por venda)
 ALERTA_CLI_MIN = 5       # nas equipes avaliadas por positivação: pelo menos 5 clientes a menos que a média

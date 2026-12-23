@@ -162,9 +162,12 @@ def _mtime(p) -> float:
     return p.stat().st_mtime if p.exists() else 0.0
 
 
-@st.cache_data(show_spinner="Carregando a base…")
+@st.cache_resource(show_spinner="Carregando a base…", max_entries=1)
 def carregar_tudo(m1: float, m2: float, m3: float, versao: str):
-    """Os parâmetros só servem para refazer a leitura quando um arquivo ou a regra (versao) muda."""
+    """Os parâmetros só servem para refazer a leitura quando um arquivo ou a regra (versao) muda.
+
+    cache_resource devolve a mesma tabela a cada clique (cache_data copiaria as 800 mil linhas toda vez).
+    Ninguém altera a tabela depois de carregada: os filtros sempre criam uma nova."""
     vendas = D.carregar(D.ARQ_VENDAS)
     master = D.carregar(D.ARQ_MASTER)
     metas = D.carregar(D.ARQ_METAS)
@@ -199,9 +202,57 @@ def guardar(caminho) -> None:
         st.warning(f"Arquivo salvo no app, mas a cópia no GitHub falhou: {e}")
 
 
+def _chave_dados() -> tuple:
+    return (_mtime(D.ARQ_VENDAS), _mtime(D.ARQ_MASTER), _mtime(D.ARQ_METAS), _versao_regras())
+
+
 def dados_atuais():
     restaurar_guardados()
-    return carregar_tudo(_mtime(D.ARQ_VENDAS), _mtime(D.ARQ_MASTER), _mtime(D.ARQ_METAS), _versao_regras())
+    return carregar_tudo(*_chave_dados())
+
+
+def _filtrar(equipe: str, canal: str, escopo: str):
+    vendas = dados_atuais()[0]
+    df = vendas if equipe == "Todas as equipes" else vendas[vendas["EQUIPE"] == equipe]
+    if canal != "Todos os canais" and "CANAL" in df.columns:
+        df = df[df["CANAL"] == canal]
+    if escopo == "Só varejo":
+        df = df[~df["TOP"]]
+    elif escopo == "Só redes Top Contas":
+        df = df[df["TOP"]]
+    return vendas, df
+
+
+@st.cache_data(show_spinner=False, max_entries=300)
+def calculos(chave: tuple, meses: tuple, equipe: str, canal: str, escopo: str) -> dict | None:
+    """Tudo o que o painel calcula para um filtro. Guardado por filtro: voltar a um filtro já visto é imediato.
+    chave muda quando a base ou as regras mudam."""
+    vendas, df = _filtrar(equipe, canal, escopo)
+    if df.empty:
+        return None
+    meses = list(meses)
+    serie = df.groupby("PERIODO")["VALOR"].sum().sort_index()
+    andamento = D.mes_em_andamento(vendas)
+    ate_dia = None
+    if andamento and meses == [andamento[0]]:
+        df, cortou = D.ate_o_dia(df, *andamento)
+        if cortou:
+            ate_dia = andamento[1]
+    vp, ref, ant_vp = D.venda_positivacao(df, meses)
+    return {
+        "serie": serie, "andamento": andamento, "ate_dia": ate_dia,
+        "k": D.kpis(df, meses, None), "vp": vp, "ref": ref,
+        "media_mensal": float(df[df["PERIODO"].isin(ref)]["VALOR"].sum()) / len(ref) if ref else 0,
+        "ins": D.insights(df, meses[-1]),
+    }
+
+
+@st.cache_data(show_spinner=False, max_entries=300)
+def detalhe(chave: tuple, meses: tuple, equipe: str, canal: str, escopo: str, cat: str, ate_dia) -> dict:
+    vendas, df = _filtrar(equipe, canal, escopo)
+    if ate_dia:
+        df, _ = D.ate_o_dia(df, int(max(meses)), ate_dia)
+    return D.detalhe_categoria(df, list(meses), cat)
 
 
 def _versao_regras() -> str:
@@ -231,6 +282,15 @@ def pill_var(v, casas=0):
     return f'<span class="{"g" if v >= 0 else "r"}">{pct(v, sinal=True, casas=casas)}</span>'
 
 
+def dif_txt(v):
+    """Diferença em R$ com cor; 'igual' se quase não mudou."""
+    if v is None or pd.isna(v):
+        return '<span class="mut">—</span>'
+    if abs(v) < 500:
+        return '<span class="mut">igual</span>'
+    return f'<span class="{"g" if v > 0 else "r"}">{moeda(v, sinal=True)}</span>'
+
+
 def var_txt(v):
     """Variação com cor: verde se subiu, vermelho se caiu, 'igual' se quase não mudou."""
     if v is None or pd.isna(v):
@@ -240,9 +300,8 @@ def var_txt(v):
     return f'<span class="{"g" if v > 0 else "r"}">{pct(v, sinal=True)}</span>'
 
 
-def grafico_topo(df: pd.DataFrame, meses: list[int]) -> str:
-    """Linha da venda de cada mês (desenha ao abrir a página e fica parada)."""
-    serie = df.groupby("PERIODO")["VALOR"].sum().sort_index()
+def grafico_topo(serie: pd.Series, meses: list[int]) -> str:
+    """Linha da venda de cada mês (desenha ao abrir a página e fica parada). serie: venda por mês."""
     if len(serie) < 2:
         return ""
     W, H, TOPO, BASE = 1200, 170, 18, 140
@@ -282,7 +341,6 @@ def painel():
                            help="Escolha um ou mais meses para ver o acumulado.")
     equipes = [e for e in C.EQUIPES_CURTAS if e in set(vendas["EQUIPE"].astype(str))]
     equipe = f2.selectbox("Equipe", ["Todas as equipes"] + equipes)
-    base_eq = vendas if equipe == "Todas as equipes" else vendas[vendas["EQUIPE"] == equipe]
     tem_canal = "CANAL" in vendas.columns
     canal = f3.selectbox("Canal", ["Todos os canais"] + (D.CANAIS if tem_canal else []),
                          help="Farma inclui Farma, Farma Rede e as demais associações. Atacado, CK, C&C e o resto "
@@ -298,31 +356,15 @@ def painel():
         return
     meses = sorted(meses)
 
-    df = base_eq
-    if canal != "Todos os canais":
-        df = df[df["CANAL"] == canal]
-    if escopo == "Só varejo":
-        df = df[~df["TOP"]]
-    elif escopo == "Só redes Top Contas":
-        df = df[df["TOP"]]
-    if df.empty:
+    calc = calculos(_chave_dados(), tuple(meses), equipe, canal, escopo)
+    if calc is None:
         with topo:
             faixa("Categorias", "Análise de Categorias P&G")
         st.info("Não há vendas para esse filtro. Uma equipe que só vende para redes de Top Contas, por exemplo, "
                 "não aparece em Só varejo.")
         return
-
-    # Mês em andamento (base com DATAVENDA): os outros meses entram só do dia 1 até o mesmo dia, para comparar igual.
-    graf_df = df
-    andamento = D.mes_em_andamento(vendas)
-    ate_dia = None
-    if andamento and meses == [andamento[0]]:
-        df, cortou = D.ate_o_dia(df, *andamento)
-        if cortou:
-            ate_dia = andamento[1]
-
-    k = D.kpis(df, meses, None)
-    vp, ref, ant_vp = D.venda_positivacao(df, meses)
+    andamento, ate_dia = calc["andamento"], calc["ate_dia"]
+    k, vp, ref = calc["k"], calc["vp"], calc["ref"]
     if ref:
         txt_ref = rotulo(ref[0]) if len(ref) == 1 else f"{rotulo(ref[0])} a {rotulo(ref[-1])}"
         curto_ref = (rotulo(ref[0])[:3].lower() if len(ref) == 1
@@ -331,10 +373,10 @@ def painel():
         txt_ref = curto_ref = ""
     sem_ref = f"A base começa em {rotulo(periodos[0])}: não há meses antes de {rotulo(meses[0])} para comparar."
     nome_per = rotulo(meses[0]) if len(meses) == 1 else f"{rotulo(meses[0])} a {rotulo(meses[-1])}"
-    media_mensal = float(df[df["PERIODO"].isin(ref)]["VALOR"].sum()) / len(ref) if ref else 0
+    media_mensal = calc["media_mensal"]
     por_mes = k["vendido"] / len(meses)
     var_media = por_mes / media_mensal - 1 if media_mensal else None
-    ins = D.insights(df, meses[-1])
+    ins = calc["ins"]
 
     # ----- topo: gráfico da venda de cada mês, número grande e destaque
     filtro_txt = " · ".join(x for x in [
@@ -355,7 +397,7 @@ def painel():
         if var_media is not None:
             frase = f' · <b>{pct(var_media, sinal=True)} {"sobre a" if var_media >= 0 else "abaixo da"} média</b>'
         st.markdown(
-            f'<div class="hero">{grafico_topo(graf_df, meses)}'
+            f'<div class="hero">{grafico_topo(calc["serie"], meses)}'
             f'<div class="mono">Categorias · {nome_per} · {filtro_txt}</div>'
             f'<div class="big">{moeda(k["vendido"])}{frase}</div>'
             f'{destaque}<span class="hsub">{(("Média de " + curto_ref + " até o dia " + str(ate_dia) if ate_dia else "Média mensal de " + curto_ref) + ": " + moeda(media_mensal)) if ref else sem_ref} · '
@@ -375,17 +417,31 @@ def painel():
     if len(meses) > 1:
         sub1 = f"{moeda(por_mes)} por mês" + (" · " + sub1 if sub1 else "")
     abaixo = int((vp["venda_mes/venda_media"] < -0.005).sum())
+    ativos = f"{pct(k['compraram'] / k['na_base'])} dos {n(k['na_base'])} ativos em {k['base_meses']} meses" \
+        if k["na_base"] else ""
+    so_valor = equipe in C.ALERTA_POR_VALOR  # equipe que trabalha volume: a análise toda é em R$
+    if so_valor:
+        dif_cat = (vp["venda_mes"] - vp["venda_media"]) if ref else pd.Series(dtype=float)
+        if len(dif_cat) and dif_cat.min() < 0:
+            pior = dif_cat.idxmin()
+            card3 = (f'<div class="k"><div class="mono">Maior queda em R$</div><div class="v" style="color:#B42318">'
+                     f'{moeda(dif_cat[pior], sinal=True)}</div><div class="s">{html.escape(str(pior).title())} '
+                     f'{pill_var(vp.loc[pior, "venda_mes/venda_media"])} contra a média{" por mês" if len(meses) > 1 else ""}'
+                     f'</div></div>')
+        else:
+            card3 = ('<div class="k"><div class="mono">Maior queda em R$</div><div class="v">—</div>'
+                     '<div class="s">Nenhuma categoria abaixo da média.</div></div>')
+    else:
+        card3 = (f'<div class="k"><div class="mono">Clientes que compraram</div><div class="v">{n(k["compraram"])}</div>'
+                 f'<div class="s">{ativos}</div></div>')
     card4 = (f'<div class="v" style="color:{"#C26A14" if abaixo else "#1E7B3C"}">{abaixo} de {len(vp)}</div>'
              f'<div class="s">em venda (R$) contra {curto_ref}</div>') if ref else \
         '<div class="v">—</div><div class="s">Sem meses anteriores para comparar.</div>'
-    ativos = f"{pct(k['compraram'] / k['na_base'])} dos {n(k['na_base'])} ativos em {k['base_meses']} meses" \
-        if k["na_base"] else ""
     st.markdown(
         f'<div class="kpis">'
         f'<div class="k hi"><div class="mono">Vendido em {nome_per}</div><div class="v">{moeda(k["vendido"])}</div>'
         f'<div class="s">{sub1}</div></div>{c2}'
-        f'<div class="k"><div class="mono">Clientes que compraram</div><div class="v">{n(k["compraram"])}</div>'
-        f'<div class="s">{ativos}</div></div>'
+        f'{card3}'
         f'<div class="k"><div class="mono">Categorias abaixo da média</div>{card4}</div></div>',
         unsafe_allow_html=True)
 
@@ -405,7 +461,7 @@ def painel():
                        f'<div class="iv">{moeda(i["dif"], sinal=True)} {pill_var(i["var"])}</div>'
                        f'<div class="it">{html.escape(t["item"].title())}</div>'
                        f'<div class="ix">{html.escape(t["frase"])}'
-                       + (f' {html.escape(t["clientes"])}' if t["clientes"] else "") + '</div></div>')
+                       + (f' {html.escape(t["clientes"])}' if t["clientes"] and not so_valor else "") + '</div></div>')
         st.markdown(f'<div class="insg">{blocos}</div>', unsafe_allow_html=True)
 
     # ----- tabela: venda (R$) e positivação contra a média dos meses anteriores
@@ -418,23 +474,37 @@ def painel():
         st.caption(f"{rotulo(meses[0])} ainda está em andamento, com vendas até o dia {ate_dia}. Por isso a média, "
                    f"o mês anterior e os insights usam só do dia 1 ao dia {ate_dia} de cada mês.")
     col_per = rotulo(meses[0])[:3] if len(meses) == 1 else "Por mês"
-    linhas = "".join(
-        f'<tr><td><b>{html.escape(str(cat).title())}</b></td>'
-        f'<td class="n">{moeda(r["venda_mes"])}</td><td class="n mut">{moeda(r["venda_media"])}</td>'
-        f'<td class="n">{var_txt(r["venda_mes/venda_media"])}</td>'
-        f'<td class="n">{n(round(r["cli_mes"]))}</td><td class="n mut">{n(round(r["cli_media"]))}</td>'
-        f'<td class="n">{var_txt(r["cli_mes/cli_media"])}</td></tr>' for cat, r in vp.iterrows())
-    st.markdown(
-        '<div class="tbl"><table><tr><th></th><th class="grp2" colspan="3">Venda (R$)</th>'
-        '<th class="grp2" colspan="3">Positivação (clientes)</th></tr>'
-        f'<tr><th>Categoria</th><th class="n">{col_per}</th><th class="n">Média</th><th class="n">Variação</th>'
-        f'<th class="n">{col_per}</th><th class="n">Média</th><th class="n">Variação</th></tr>{linhas}</table></div>',
-        unsafe_allow_html=True)
+    if so_valor:
+        total_mes = float(vp["venda_mes"].sum()) or 1.0
+        linhas = "".join(
+            f'<tr><td><b>{html.escape(str(cat).title())}</b></td>'
+            f'<td class="n">{moeda(r["venda_mes"])}</td><td class="n mut">{moeda(r["venda_media"]) if ref else "—"}</td>'
+            f'<td class="n">{dif_txt(r["venda_mes"] - r["venda_media"]) if ref else "—"}</td>'
+            f'<td class="n">{var_txt(r["venda_mes/venda_media"])}</td>'
+            f'<td class="n mut">{pct(r["venda_mes"] / total_mes)}</td></tr>' for cat, r in vp.iterrows())
+        st.markdown(
+            '<div class="tbl"><table><tr><th></th><th class="grp2" colspan="5">Venda (R$)</th></tr>'
+            f'<tr><th>Categoria</th><th class="n">{col_per}</th><th class="n">Média</th><th class="n">Diferença</th>'
+            f'<th class="n">Variação</th><th class="n">% da venda</th></tr>{linhas}</table></div>',
+            unsafe_allow_html=True)
+    else:
+        linhas = "".join(
+            f'<tr><td><b>{html.escape(str(cat).title())}</b></td>'
+            f'<td class="n">{moeda(r["venda_mes"])}</td><td class="n mut">{moeda(r["venda_media"])}</td>'
+            f'<td class="n">{var_txt(r["venda_mes/venda_media"])}</td>'
+            f'<td class="n">{n(round(r["cli_mes"]))}</td><td class="n mut">{n(round(r["cli_media"]))}</td>'
+            f'<td class="n">{var_txt(r["cli_mes/cli_media"])}</td></tr>' for cat, r in vp.iterrows())
+        st.markdown(
+            '<div class="tbl"><table><tr><th></th><th class="grp2" colspan="3">Venda (R$)</th>'
+            '<th class="grp2" colspan="3">Positivação (clientes)</th></tr>'
+            f'<tr><th>Categoria</th><th class="n">{col_per}</th><th class="n">Média</th><th class="n">Variação</th>'
+            f'<th class="n">{col_per}</th><th class="n">Média</th><th class="n">Variação</th></tr>{linhas}</table></div>',
+            unsafe_allow_html=True)
 
     # ----- detalhes de uma categoria
     with st.expander("Ver detalhes de uma categoria"):
         cat = st.selectbox("Categoria", list(vp.index), format_func=lambda c: str(c).title())
-        det = D.detalhe_categoria(df, meses, cat)
+        det = detalhe(_chave_dados(), tuple(meses), equipe, canal, escopo, str(cat), ate_dia)
         antes = [D.soma_meses(meses[0], -i) for i in range(det["janela"], 0, -1)]
         nome_antes = f"{rotulo(antes[0])} a {rotulo(antes[-1])}"
         nome_cat = html.escape(str(cat).title())
@@ -446,12 +516,21 @@ def painel():
                 st.markdown(f"{html.escape(nome.title())} — **{moeda(v)}**")
         with e2:
             st.markdown('<div class="mono">Atenção</div>', unsafe_allow_html=True)
-            por_valor = equipe in C.ALERTA_POR_VALOR  # equipe acompanhada pela venda em R$
-            frase_cli = (f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} de {nome_antes} "
-                         f"não compraram {em_per}")
-            if por_valor and det["sem_compra"]:
-                frase_cli += f". Eles compravam **{moeda(det['sem_compra_valor'])} por mês** de {nome_cat}."
-            st.markdown(frase_cli)
+            por_valor = so_valor
+            if por_valor:
+                queda = det["itens_queda"]
+                if queda:
+                    st.markdown(f"Itens que mais caíram {em_per} contra a média de {nome_antes}"
+                                + (" (por mês)" if len(meses) > 1 else "") + ":")
+                    lista = "".join(f"<li>{html.escape(i.title())} — <b>{moeda(d, sinal=True)}</b> "
+                                    f"({moeda(v)} contra {moeda(m)})</li>" for i, v, m, d in queda)
+                    st.markdown(f'<ul style="margin:-6px 0 8px 0;font-size:.85rem;color:#555">{lista}</ul>',
+                                unsafe_allow_html=True)
+                else:
+                    st.markdown(f"Nenhum item de {nome_cat} caiu contra a média de {nome_antes}.")
+            else:
+                st.markdown(f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} de {nome_antes} "
+                            f"não compraram {em_per}")
             parados = det["parados_valor"] if por_valor else [(p, None) for p in det["lista_parados"]]
             if not parados:
                 st.markdown(f"Nenhum item de {nome_cat} que vendia de {nome_antes} parou de vender {em_per}")

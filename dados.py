@@ -365,9 +365,10 @@ def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFram
     else:
         # Equipes e nomes curtos vêm dos Secrets: aplica de novo ao carregar, para valer sem reenviar a base
         # (ex.: a equipe de um supervisor que saiu passa a somar em outra).
-        eq = vendas["EQUIPE"].astype(str).str.strip()
-        eq = eq.map(lambda e: C.EQUIPE_CURTA.get(e.upper(), e))
-        vendas = vendas.assign(EQUIPE=eq.astype("category"))
+        # mapeia só os nomes distintos (poucas equipes), não as 800 mil linhas uma a uma
+        eq = vendas["EQUIPE"].astype("category")
+        novos = {c: C.EQUIPE_CURTA.get(str(c).strip().upper(), str(c).strip()) for c in eq.cat.categories}
+        vendas = vendas.assign(EQUIPE=eq.map(novos).astype(str).astype("category"))
         if "TIPOVENDA" in vendas.columns:
             vendas = vendas.assign(BASE=vendas["TIPOVENDA"].astype(str).isin(C.TIPOS_VENDA)
                                    & vendas["EQUIPE"].astype(str).isin(set(C.EQUIPE_CURTA.values())))
@@ -613,6 +614,16 @@ def tabela_categorias(df: pd.DataFrame, meses: list[int], metas: pd.DataFrame | 
     return t.sort_values("vendido", ascending=False)
 
 
+def _itens_queda(cat: pd.DataFrame, hist: pd.DataFrame, n_meses: int, janela: int, n: int = 5) -> list:
+    """Itens que mais caíram em R$ por mês contra a média dos meses anteriores (ainda vendendo ou não)."""
+    a = cat.groupby(cat["ITEM"].astype(str))["VALOR"].sum() / max(n_meses, 1)
+    b = hist.groupby(hist["ITEM"].astype(str))["VALOR"].sum() / janela
+    d = pd.DataFrame({"a": a, "b": b}).fillna(0)
+    d["d"] = d["a"] - d["b"]
+    d = d[(d["d"] < 0) & (d["a"] > 0)].sort_values("d").head(n)  # os que pararam de vez vão na outra lista
+    return [(i, float(r["a"]), float(r["b"]), float(r["d"])) for i, r in d.iterrows()]
+
+
 def detalhe_categoria(df: pd.DataFrame, meses: list[int], categoria: str, janela: int = 3) -> dict:
     atual = df[df["PERIODO"].isin(meses)]
     cat = atual[atual["CATEGORIA"].astype(str) == categoria]
@@ -636,6 +647,7 @@ def detalhe_categoria(df: pd.DataFrame, meses: list[int], categoria: str, janela
         # Venda em R$ (para as equipes avaliadas por valor)
         "sem_compra_valor": float(hist.loc[hist["COD_CLIENTE"].isin(sem), "VALOR"].sum()) / janela,
         "parados_valor": [(str(i), float(v)) for i, v in parados_valor.items()],
+        "itens_queda": _itens_queda(cat, hist, len(meses), janela),
         "part": float(cat["VALOR"].sum()) / float(atual["VALOR"].sum()) if float(atual["VALOR"].sum()) else None,
         "part_antes": (float(hist["VALOR"].sum()) / float(hist_tot["VALOR"].sum())
                        if float(hist_tot["VALOR"].sum()) else None),

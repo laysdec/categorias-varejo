@@ -236,46 +236,48 @@ def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
 
     F = "font-family:Inter,Segoe UI,Arial,sans-serif;"
     por_valor = info.get("modo") == "valor"
-    medida = "da média da sua equipe" if por_valor else "da média de clientes da sua equipe (positivação)"
-    o_que = "Venda" if por_valor else "Clientes que compraram"
-    if _mes_fechado(periodo, dia):
-        sub = f"{o_que} em {MESES_LONGOS[periodo % 100 - 1]}, comparado com a média de {ref_txt}"
+    mes = MESES_LONGOS[periodo % 100 - 1]
+    fechado = _mes_fechado(periodo, dia)
+    quando = mes.upper() if fechado else f"01 a {dia:02d}/{mm}"
+    media_rot = f"Média {nomes_ref[0]}–{nomes_ref[-1]}" + ("" if fechado else f" até dia {dia}")
+    sub = (f"{mes.capitalize()} comparado com a média de {ref_txt}" if fechado
+           else f"De 01 a {dia:02d}/{mm}, comparado com os mesmos dias de {ref_txt} (média)")
+    pl, ver = ("s", "perderam") if q != 1 else ("", "perdeu")
+    lim = _pct(C.ALERTA_QUEDA, sinal=False)
+    if por_valor:
+        titulo = (f"{esc(equipe)}, {q} categoria{pl} {'caíram' if q != 1 else 'caiu'} em venda" if q
+                  else f"{esc(equipe)}, nenhuma categoria caiu em venda")
+        intro = f"Categorias que venderam {lim} ou mais abaixo da média:" if q else ""
     else:
-        sub = f"{o_que} de 01 a {dia:02d}/{mm}, comparado com 01 a {dia:02d} de {ref_txt} (média)"
-    ordem = "da maior perda em reais para a menor" if por_valor else "da que mais perdeu clientes para a que menos perdeu"
-    if q:
-        titulo = f"{esc(equipe)}, {q} categoria{'s' if q != 1 else ''} {'estão' if q != 1 else 'está'} caindo"
-        intro = ("" if _mes_fechado(periodo, dia) else "Ainda dá tempo de recuperar no mês. ") + (f"Abaixo estão as categorias que estão <b>"
-                 f"{_pct(C.ALERTA_QUEDA, sinal=False)} ou mais abaixo</b> {medida}, {ordem}.")
-    else:
-        titulo = f"{esc(equipe)}, nenhuma categoria em queda forte"
-        intro = (f"Nenhuma categoria da sua equipe está {_pct(C.ALERTA_QUEDA, sinal=False)} ou mais abaixo {medida} "
-                 f"até agora.")
+        titulo = (f"{esc(equipe)}, {q} categoria{pl} {ver} clientes" if q
+                  else f"{esc(equipe)}, nenhuma categoria perdeu clientes")
+        intro = f"Categorias que compraram com {lim} ou mais clientes a menos que a média:" if q else ""
 
-    def caixa(rot, val, cor="#1d1d3a"):
-        return (f'<td width="33%" style="padding:0 5px;"><div style="background:#F3F2F8;border:1px solid #E4E3EE;'
+    def caixa(rot, val, cor="#1d1d3a", extra=""):
+        ex = f' <span style="font-size:13px;font-weight:600;">{extra}</span>' if extra else ""
+        return (f'<td width="33%" valign="top" style="padding:0 5px;"><div style="background:#F3F2F8;border:1px solid #E4E3EE;'
                 f'border-radius:10px;padding:10px 12px;"><div style="{F}font-size:11px;color:#777;'
                 f'text-transform:uppercase;letter-spacing:.05em;">{rot}</div><div style="{F}font-size:18px;'
-                f'font-weight:700;color:{cor};margin-top:2px;">{val}</div></div></td>')
+                f'font-weight:700;color:{cor};margin-top:2px;white-space:nowrap;">{val}{ex}</div></div></td>')
 
     var = info["var"]
     cor_var = "#B42318" if (var or 0) < 0 else "#067647"
-    pl = "s" if q != 1 else ""
     if por_valor:
-        caixas = caixa("Venda da equipe", _moeda(info["venda"])) + caixa("Vs. média", _pct(var), cor_var)
-        caixas += (caixa(f"Perda nas {q} categorias" if q > 1 else "Perda na categoria", _moeda(info["perda"]), "#B42318")
-                   if q else caixa("Média até o dia", _moeda(info["media"])))
+        dif = info["venda"] - info["media"]
+        caixas = (caixa(f"Venda {quando}", _moeda(info["venda"])) + caixa(media_rot, _moeda(info["media"]))
+                  + caixa("Diferença", _moeda(dif, sinal=True).replace(",0 mil", " mil"), cor_var, f"({_pct(var)})"))
     else:
-        caixas = caixa("Clientes da equipe", _num(info["clientes"])) + caixa("Vs. média", _pct(var), cor_var)
-        caixas += (caixa("Clientes a menos", "−" + _num(-info["cli_perda"]), "#B42318")
-                   if q else caixa("Média de clientes", _num(info["clientes_media"])))
+        dif = info["clientes"] - info["clientes_media"]
+        caixas = (caixa(f"Clientes {quando}", _num(info["clientes"])) + caixa(media_rot, _num(info["clientes_media"]))
+                  + caixa("Diferença", f"{'+' if dif > 0 else '−' if dif < 0 else ''}{_num(abs(dif))}",
+                          cor_var, f"({_pct(var)})"))
 
     def detalhe(c):
         if por_valor:
-            return (f'{_moeda(c["atual"])} · média {_moeda(c["media"])} · <b style="color:#B42318;">'
-                    f'{_moeda(c["perda"])}</b> · {_cli_txt(c["cli_dif"])}')
-        return (f'{_num(c["cli"])} clientes · média {_num(c["cli_media"])} · <b style="color:#B42318;">'
-                f'{_cli_txt(c["cli_dif"])}</b>')
+            return (f'Vendeu {_moeda(c["atual"])} · média {_moeda(c["media"])} · <b style="color:#B42318;">'
+                    f'{_moeda(-c["perda"])} a menos</b>')
+        return (f'{_num(c["cli"])} clientes compraram · média {_num(c["cli_media"])} · <b style="color:#B42318;">'
+                f'{_num(-c["cli_dif"])} clientes a menos</b>')
 
     cats = ""
     for c in info["quedas"]:
@@ -288,13 +290,16 @@ def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
                  f'<td align="right" style="{F}font-weight:700;font-size:15px;color:#B42318;">{_pct(c["var"])}</td>'
                  f'</tr></table><div style="{F}font-size:13px;color:#444;margin-top:4px;">{detalhe(c)}</div>{item}</div>')
     bloco_quedas = (f'<div style="{F}font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:#000080;'
-                    f'font-weight:700;margin:6px 0 10px;">▼ Categorias em queda</div>{cats}') if q else ""
+                    f'font-weight:700;margin:6px 0 10px;">▼ {"Caíram" if por_valor else "Perderam clientes"}</div>{cats}') if q else ""
     bons = ""
     if info["bons"]:
-        lista = " · ".join(f"{esc(_titulo(b['cat']))} {_pct(b['var'])}" for b in info["bons"])
+        if por_valor:
+            lista = " · ".join(f"{esc(_titulo(b['cat']))} {_moeda(b['perda'], sinal=True)}" for b in info["bons"])
+        else:
+            lista = " · ".join(f"{esc(_titulo(b['cat']))} +{_num(b['cli_dif'])} clientes" for b in info["bons"])
         bons = (f'<div style="background:#fff;border:1px solid #E4E3EE;border-left:4px solid #067647;'
                 f'border-radius:10px;padding:10px 14px;{F}font-size:13px;color:#1d1d3a;margin-top:14px;">'
-                f'<b style="color:#067647;">▲ Indo bem:</b> {lista}</div>')
+                f'<b style="color:#067647;">▲ {"Cresceram" if por_valor else "Ganharam clientes"}:</b> {lista}</div>')
 
     return (f'<!DOCTYPE html><html><body style="margin:0;padding:0;background:#EAE9F2;">'
             f'<table width="100%" cellpadding="0" cellspacing="0" style="background:#EAE9F2;"><tr><td align="center" '
@@ -306,9 +311,9 @@ def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
             f'<div style="{F}font-size:22px;font-weight:700;margin:6px 0 2px;color:#fff;">{titulo}</div>'
             f'<div style="{F}font-size:13px;color:#DADCF5;">{sub}</div></td></tr>'
             f'<tr><td style="padding:22px 26px;">'
-            f'<p style="{F}font-size:14px;line-height:1.5;margin:0 0 16px;color:#1d1d3a;">{intro}</p>'
             f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 -5px 18px;"><tr>{caixas}</tr></table>'
-            f'{bloco_quedas}{bons}</td></tr></table></td></tr></table></body></html>')
+            + (f'<p style="{F}font-size:14px;line-height:1.5;margin:0 0 10px;color:#1d1d3a;">{intro}</p>' if intro else "")
+            + f'{bloco_quedas}{bons}</td></tr></table></td></tr></table></body></html>')
 
 
 def enviar(para: str, assunto_txt: str, corpo: str, copia: bool = True) -> None:

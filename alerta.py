@@ -71,9 +71,9 @@ def envios() -> dict:
         return {}
 
 
-def registrar_envio(periodo: int, dia: int, enviados: list[str]) -> Path:
+def registrar_envio(periodo: int, dia: int, enviados: list[str], fechamento: bool = False) -> Path:
     reg = envios()
-    reg[str(periodo)] = {"dia": dia, "equipes": enviados,
+    reg[("fech_" if fechamento else "") + str(periodo)] = {"dia": dia, "equipes": enviados,
                          "em": datetime.now(_fuso()).strftime("%d/%m/%Y %H:%M")}
     D.PASTA.mkdir(parents=True, exist_ok=True)
     ARQ_ENVIOS.write_text(json.dumps(reg, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -110,6 +110,16 @@ def situacao(vendas: pd.DataFrame) -> dict:
     ja = envios().get(str(periodo))
     automatico = (periodo == mes_atual() and dia_de_hoje() >= C.ALERTA_DIA and not ja)
     return {"pode": True, "periodo": periodo, "dia": dia, "ja": ja, "automatico": automatico}
+
+
+def situacao_fechamento(vendas: pd.DataFrame) -> dict:
+    """E-mail de fechamento: a primeira base enviada em cada mês manda o resumo do mês anterior, uma vez."""
+    periodo = D.soma_meses(mes_atual(), -1)
+    dia = pd.Period(f"{periodo // 100}-{periodo % 100:02d}").days_in_month
+    ja = envios().get(f"fech_{periodo}")
+    tem = vendas is not None and bool((vendas["PERIODO"] == periodo).any())
+    return {"periodo": periodo, "dia": dia, "ja": ja, "tem": tem,
+            "automatico": periodo >= C.FECHAMENTO_DESDE and tem and not ja}
 
 
 # --------------------------------------------------------------------------- cálculo
@@ -222,11 +232,12 @@ def _mes_fechado(periodo: int, dia: int) -> bool:
     return dia >= calendar.monthrange(periodo // 100, periodo % 100)[1]
 
 
-def assunto(equipe: str, info: dict, periodo: int, dia: int) -> str:
-    """Ex.: Categorias P&G - sua equipe em NOV - 3 categorias em queda."""
+def assunto(equipe: str, info: dict, periodo: int, dia: int, fechamento: bool = False) -> str:
+    """Ex.: Categorias P&G - sua equipe em NOV - 3 categorias em queda (no fechamento: ... em NOV - fechamento - ...)."""
     q = len(info["quedas"])
     fim = f"{q} categoria{'s' if q != 1 else ''} em queda" if q else "nenhuma categoria em queda"
-    return f"Categorias P&G - sua equipe em {MESES_LONGOS[periodo % 100 - 1].upper()} - {fim}"
+    meio = " - fechamento" if fechamento else ""
+    return f"Categorias P&G - sua equipe em {MESES_LONGOS[periodo % 100 - 1].upper()}{meio} - {fim}"
 
 
 def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
@@ -311,7 +322,7 @@ def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
             f'width:100%;background:#fff;border-radius:12px;overflow:hidden;">'
             f'<tr><td style="background:#000080;padding:22px 26px;color:#fff;">'
             f'<div style="font-family:Consolas,monospace;font-size:11px;letter-spacing:.12em;color:#C9CCF2;">'
-            f'ANÁLISE DE CATEGORIAS P&amp;G</div>'
+            f'ANÁLISE DE CATEGORIAS P&amp;G · {"FECHAMENTO DE " + mes.upper() if fechado else "METADE DO MÊS"}</div>'
             f'<div style="{F}font-size:22px;font-weight:700;margin:6px 0 2px;color:#fff;">{titulo}</div>'
             f'<div style="{F}font-size:13px;color:#DADCF5;">{sub}</div></td></tr>'
             f'<tr><td style="padding:22px 26px;">'
@@ -335,7 +346,8 @@ def enviar(para: str, assunto_txt: str, corpo: str, copia: bool = True) -> None:
         s.sendmail(cfg["remetente"], [para] + cfg["copia"], msg.as_string())
 
 
-def enviar_todos(vendas: pd.DataFrame, periodo: int, dia: int) -> tuple[list[str], list[str]]:
+def enviar_todos(vendas: pd.DataFrame, periodo: int, dia: int,
+                 fechamento: bool = False) -> tuple[list[str], list[str]]:
     """Manda um e-mail para cada supervisor com e-mail nos Secrets. Devolve (enviados, erros)."""
     dados_eq = calcular(vendas, periodo, dia)
     emails = supervisores()
@@ -345,7 +357,7 @@ def enviar_todos(vendas: pd.DataFrame, periodo: int, dia: int) -> tuple[list[str
         if not para:
             continue
         try:
-            enviar(para, assunto(equipe, info, periodo, dia), corpo_html(equipe, info, periodo, dia))
+            enviar(para, assunto(equipe, info, periodo, dia, fechamento), corpo_html(equipe, info, periodo, dia))
             feitos.append(equipe)
         except Exception as e:
             erros.append(f"{equipe}: {e}")

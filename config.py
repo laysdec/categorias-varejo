@@ -78,6 +78,7 @@ COLS_VENDAS = [
 ALERTA_DIA = 16          # a partir deste dia do mês (data de hoje), a primeira base enviada dispara o e-mail
 ALERTA_QUEDA = 0.15      # categoria entra no alerta com venda 15% ou mais abaixo da média
 ALERTA_PERDA_MIN = 5000  # e com perda de pelo menos R$ 5 mil contra a média (equipes avaliadas por venda)
+FECHAMENTO_DESDE = 202612  # e-mail de fechamento: a partir do fechamento deste mês
 ALERTA_CLI_MIN = 5       # nas equipes avaliadas por positivação: pelo menos 5 clientes a menos que a média
 # Equipes cujo e-mail compara venda em R$ (nome curto). As outras comparam positivação (clientes distintos).
 ALERTA_POR_VALOR = set(_secrets("alerta_por_valor", []) or [])

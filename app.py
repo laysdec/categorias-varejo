@@ -506,28 +506,37 @@ def admin():
 
 
 def envio_automatico(vendas) -> None:
-    """Depois de atualizar a base: do dia 15 em diante, o primeiro envio do mês manda o e-mail aos supervisores."""
+    """Depois de atualizar a base: a primeira base do mês manda o fechamento do mês anterior, e do dia 16 em
+    diante a primeira base manda o e-mail do meio do mês. Cada um sai uma vez por mês."""
     if vendas is None:
         return
+    pedidos = []
+    fech = A.situacao_fechamento(vendas)
+    if fech.get("automatico"):
+        pedidos.append(("fechamento", fech["periodo"], fech["dia"], True))
     sit = A.situacao(vendas)
-    if not sit.get("automatico"):
+    if sit.get("automatico"):
+        pedidos.append(("meio do mês", sit["periodo"], sit["dia"], False))
+    if not pedidos:
         return
     ok, motivo = A.pronto()
     if not ok:
-        st.warning(f"O e-mail do meio do mês não saiu: {motivo}")
+        st.warning(f"O e-mail aos supervisores não saiu: {motivo}")
         return
-    with st.spinner("Mandando o e-mail do meio do mês para os supervisores…"):
-        feitos, erros = A.enviar_todos(vendas, sit["periodo"], sit["dia"])
-    if feitos:
-        guardar(A.registrar_envio(sit["periodo"], sit["dia"], feitos))
-        st.success(f"E-mail do meio do mês enviado para: {', '.join(feitos)}.")
-    for e in erros:
-        st.error(f"E-mail não enviado: {e}")
+    for nome, periodo, dia, fechamento in pedidos:
+        with st.spinner(f"Mandando o e-mail de {nome} para os supervisores…"):
+            feitos, erros = A.enviar_todos(vendas, periodo, dia, fechamento)
+        if feitos:
+            guardar(A.registrar_envio(periodo, dia, feitos, fechamento))
+            st.success(f"E-mail de {nome} de {rotulo(periodo)} enviado para: {', '.join(feitos)}.")
+        for e in erros:
+            st.error(f"E-mail não enviado: {e}")
 
 
 def aba_email(vendas) -> None:
-    st.caption(f"Do dia {C.ALERTA_DIA} em diante, a primeira base do mês enviada aqui manda um e-mail para cada "
-               f"supervisor, só com a equipe dele. Entram as categorias com positivação (clientes distintos) "
+    st.caption(f"Dois e-mails por mês para cada supervisor, só com a equipe dele: o fechamento do mês anterior, na "
+               f"primeira base enviada no mês, e o do meio do mês, na primeira base enviada a partir do dia "
+               f"{C.ALERTA_DIA}. Entram as categorias com positivação (clientes distintos) "
                f"{pct(C.ALERTA_QUEDA)} ou mais abaixo da média e pelo menos {C.ALERTA_CLI_MIN} clientes a menos. "
                + (f"Para {', '.join(sorted(C.ALERTA_POR_VALOR))}, conta a venda em R$: {pct(C.ALERTA_QUEDA)} ou mais "
                   f"abaixo e perda de pelo menos {moeda(C.ALERTA_PERDA_MIN)}." if C.ALERTA_POR_VALOR else ""))
@@ -554,6 +563,12 @@ def aba_email(vendas) -> None:
     elif not teste and (periodo != A.mes_atual() or A.dia_de_hoje() < C.ALERTA_DIA):
         st.markdown(f"A base vai até **{dia:02d}/{periodo % 100:02d}**. O e-mail sai sozinho na primeira base que você "
                     f"enviar a partir do dia {C.ALERTA_DIA}. Abaixo está a prévia de hoje.")
+    fech = A.situacao_fechamento(vendas)
+    if fech["ja"]:
+        st.markdown(f"Fechamento de {rotulo(fech['periodo'])} **já enviado** em {fech['ja']['em']}.")
+    elif fech["periodo"] >= C.FECHAMENTO_DESDE:
+        st.markdown(f"Fechamento de {rotulo(fech['periodo'])}: sai na próxima base que você enviar"
+                    + ("." if fech["tem"] else f", se ela tiver {rotulo(fech['periodo'])}."))
     emails = A.supervisores()
     calc = A.calcular(vendas, periodo, dia)
     sem = [e for e in calc if e not in emails]
@@ -562,7 +577,7 @@ def aba_email(vendas) -> None:
     if not calc:
         return
     eq = st.selectbox("Prévia do e-mail de", list(calc))
-    st.markdown(f"**Assunto:** {html.escape(A.assunto(eq, calc[eq], periodo, dia))}")
+    st.markdown(f"**Assunto:** {html.escape(A.assunto(eq, calc[eq], periodo, dia, teste))}")
     import streamlit.components.v1 as components
     components.html(A.corpo_html(eq, calc[eq], periodo, dia), height=900, scrolling=True)
     if ok:
@@ -570,7 +585,7 @@ def aba_email(vendas) -> None:
         if st.button(f"Enviar um teste de {eq} só para mim ({remetente})"):
             try:
                 with st.spinner("Enviando o teste…"):
-                    A.enviar(remetente, "[TESTE] " + A.assunto(eq, calc[eq], periodo, dia),
+                    A.enviar(remetente, "[TESTE] " + A.assunto(eq, calc[eq], periodo, dia, teste),
                              A.corpo_html(eq, calc[eq], periodo, dia), copia=False)
                 st.success(f"Teste enviado para {remetente}. Ninguém mais recebeu.")
             except Exception as e:

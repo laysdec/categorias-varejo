@@ -48,7 +48,10 @@ Dá para enviar o ano inteiro de uma vez ou, no dia a dia, só o arquivo do mês
 Com a coluna `DATAVENDA`, o mês em andamento é comparado com os 3 meses anteriores até o mesmo dia.
 A categoria vem da coluna `CATEGORIA`; sem ela, do código do produto já conhecido na base e, para produto novo, da coluna `MARCA`.
 
-## E-mail do meio do mês
+## E-mails aos supervisores
+Fechamento: a primeira base enviada em cada mês manda o resumo do mês anterior (mês inteiro contra a média dos 3 anteriores).
+
+Meio do mês:
 Do dia 16 em diante, a primeira base do mês enviada na Administração manda um e-mail para cada supervisor,
 só com a equipe dele: categorias com positivação (clientes distintos) 15% ou mais abaixo da média (até o mesmo
 dia dos 3 meses anteriores) e pelo menos 5 clientes a menos. As equipes listadas em `alerta_por_valor` nos

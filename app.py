@@ -14,11 +14,40 @@ from pathlib import Path
 import pandas as pd
 import streamlit as st
 
-import alerta as A
-import config as C
-import dados as D
-import persist
-from dados import moeda, pct, rotulo
+import importlib
+import sys
+import hashlib
+
+
+def _recarregar_modulos() -> None:
+    """Quando o código é atualizado no GitHub, o Streamlit Cloud roda o app.py novo mas mantém na memória os
+    módulos antigos (config, dados, alerta, persist), e a mistura quebra até um Reboot. Aqui eles são
+    recarregados sempre que o arquivo muda."""
+    pasta = Path(__file__).parent
+    marcas = sys.modules.setdefault("_categorias_versoes", type(sys)("_categorias_versoes")).__dict__
+    for nome in ["config", "persist", "dados", "alerta"]:
+        arq = pasta / f"{nome}.py"
+        try:
+            marca = hashlib.md5(arq.read_bytes()).hexdigest()
+        except OSError:
+            continue
+        if nome in sys.modules and marcas.get(nome) not in (None, marca):
+            # muda um, recarrega os que dependem dele também
+            for dep in ["config", "persist", "dados", "alerta"][["config", "persist", "dados", "alerta"].index(nome):]:
+                if dep in sys.modules:
+                    importlib.reload(sys.modules[dep])
+                    marcas[dep] = hashlib.md5((pasta / f"{dep}.py").read_bytes()).hexdigest()
+            break
+        marcas[nome] = marca
+
+
+_recarregar_modulos()
+
+import alerta as A  # noqa: E402
+import config as C  # noqa: E402
+import dados as D  # noqa: E402
+import persist  # noqa: E402
+from dados import moeda, pct, rotulo  # noqa: E402
 
 
 def n(x) -> str:

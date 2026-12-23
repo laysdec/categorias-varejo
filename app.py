@@ -610,6 +610,9 @@ def aba_email(vendas) -> None:
     elif not teste and (periodo != A.mes_atual() or A.dia_de_hoje() < C.ALERTA_DIA):
         st.markdown(f"A base vai até **{dia:02d}/{periodo % 100:02d}**. O e-mail sai sozinho na primeira base que você "
                     f"enviar a partir do dia {C.ALERTA_DIA}. Abaixo está a prévia de hoje.")
+    st.caption("Equipes acompanhadas por venda em R$ (e-mail e detalhe da categoria): "
+               + (", ".join(sorted(C.ALERTA_POR_VALOR)) if C.ALERTA_POR_VALOR else
+                  "nenhuma. Coloque alerta_por_valor = [\"Nome\"] nos Secrets, acima de qualquer [seção]."))
     fech = A.situacao_fechamento(vendas)
     if fech["ja"]:
         st.markdown(f"Fechamento de {rotulo(fech['periodo'])} **já enviado** em {fech['ja']['em']}.")

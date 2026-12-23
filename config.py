@@ -81,6 +81,22 @@ ALERTA_PERDA_MIN = 5000  # e com perda de pelo menos R$ 5 mil contra a média (e
 FECHAMENTO_DESDE = 202612  # e-mail de fechamento: a partir do fechamento deste mês
 ALERTA_CLI_MIN = 5       # nas equipes avaliadas por positivação: pelo menos 5 clientes a menos que a média
 # Equipes cujo e-mail compara venda em R$ (nome curto). As outras comparam positivação (clientes distintos).
-ALERTA_POR_VALOR = set(_secrets("alerta_por_valor", []) or [])
+def _achar(chave):
+    """Procura a chave solta nos Secrets e, se ela foi colada sem querer embaixo de uma seção, dentro das seções."""
+    v = _secrets(chave, None)
+    if v is not None:
+        return v
+    try:
+        import streamlit as st
+        for sec in st.secrets.values():
+            if hasattr(sec, "get") and sec.get(chave) is not None:
+                return sec.get(chave)
+    except Exception:
+        pass
+    return None
+
+
+_pv = _achar("alerta_por_valor") or []
+ALERTA_POR_VALOR = {str(x).strip() for x in ([_pv] if isinstance(_pv, str) else _pv)}
 
 COLS_MASTER = ["COD DEC", "REDE"]

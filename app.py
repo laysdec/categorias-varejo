@@ -417,21 +417,31 @@ def painel():
                 st.markdown(f"{html.escape(nome.title())} — **{moeda(v)}**")
         with e2:
             st.markdown('<div class="mono">Atenção</div>', unsafe_allow_html=True)
-            st.markdown(f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} de {nome_antes} "
-                        f"não compraram {em_per}")
-            parados = det["lista_parados"]
+            por_valor = equipe in C.ALERTA_POR_VALOR  # equipe acompanhada pela venda em R$
+            frase_cli = (f"**{n(det['sem_compra'])}** clientes que compraram {nome_cat} de {nome_antes} "
+                         f"não compraram {em_per}")
+            if por_valor and det["sem_compra"]:
+                frase_cli += f". Eles compravam **{moeda(det['sem_compra_valor'])} por mês** de {nome_cat}."
+            st.markdown(frase_cli)
+            parados = det["parados_valor"] if por_valor else [(p, None) for p in det["lista_parados"]]
             if not parados:
                 st.markdown(f"Nenhum item de {nome_cat} que vendia de {nome_antes} parou de vender {em_per}")
             else:
                 st.markdown(f"**{len(parados)}** {'item que vendia' if len(parados) == 1 else 'itens que vendiam'} "
-                            f"de {nome_antes} {'parou' if len(parados) == 1 else 'pararam'} de vender {em_per}:")
-                lista = "".join(f"<li>{html.escape(p.title())}</li>" for p in parados[:8])
+                            f"de {nome_antes} {'parou' if len(parados) == 1 else 'pararam'} de vender {em_per}"
+                            + (f", somando **{moeda(sum(v for _, v in parados))} por mês**:" if por_valor else ":"))
+                lista = "".join(f"<li>{html.escape(p.title())}" + (f" — {moeda(v)}/mês" if v is not None else "")
+                                + "</li>" for p, v in parados[:8])
                 if len(parados) > 8:
                     lista += f"<li>e mais {len(parados) - 8}</li>"
                 st.markdown(f'<ul style="margin:-6px 0 8px 0;font-size:.85rem;color:#555">{lista}</ul>',
                             unsafe_allow_html=True)
-            st.markdown(f"Positivação {em_per}: **{pct(det['positivacao'])}** dos clientes que compraram "
-                        f"alguma coisa também compraram {nome_cat}")
+            if por_valor:
+                antes_txt = (f" (de {nome_antes}: {pct(det['part_antes'])})" if det["part_antes"] is not None else "")
+                st.markdown(f"{nome_cat} foi **{pct(det['part'])}** da venda da equipe {em_per}{antes_txt}")
+            else:
+                st.markdown(f"Positivação {em_per}: **{pct(det['positivacao'])}** dos clientes que compraram "
+                            f"alguma coisa também compraram {nome_cat}")
 
     fim_base = rotulo(periodos[-1]) + (f" (até o dia {andamento[1]})" if andamento else "")
     st.caption(f"Base com vendas de {rotulo(periodos[0])} a {fim_base}.")

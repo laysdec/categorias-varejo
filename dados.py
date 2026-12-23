@@ -626,9 +626,19 @@ def detalhe_categoria(df: pd.DataFrame, meses: list[int], categoria: str, janela
     itens_cat = set(cat.loc[cat["VALOR"] > 0, "SKU"])
     cli_todos = set(atual.loc[atual["VALOR"] > 0, "COD_CLIENTE"])
 
+    sem = cli_hist - cli_cat
+    hist_tot = df[df["PERIODO"].isin(antes)]
+    parados_valor = (hist[hist["SKU"].isin(itens_hist - itens_cat)]
+                     .groupby(hist["ITEM"].astype(str))["VALOR"].sum().sort_values(ascending=False) / janela)
     return {
         "top": [(str(i), float(v)) for i, v in top.items()],
-        "sem_compra": len(cli_hist - cli_cat),
+        "sem_compra": len(sem),
+        # Venda em R$ (para as equipes avaliadas por valor)
+        "sem_compra_valor": float(hist.loc[hist["COD_CLIENTE"].isin(sem), "VALOR"].sum()) / janela,
+        "parados_valor": [(str(i), float(v)) for i, v in parados_valor.items()],
+        "part": float(cat["VALOR"].sum()) / float(atual["VALOR"].sum()) if float(atual["VALOR"].sum()) else None,
+        "part_antes": (float(hist["VALOR"].sum()) / float(hist_tot["VALOR"].sum())
+                       if float(hist_tot["VALOR"].sum()) else None),
         "itens_parados": len(itens_hist - itens_cat),
         "lista_parados": (hist[hist["SKU"].isin(itens_hist - itens_cat)]
                           .groupby(hist["ITEM"].astype(str))["VALOR"].sum().sort_values(ascending=False)

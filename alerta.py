@@ -219,11 +219,10 @@ def _mes_fechado(periodo: int, dia: int) -> bool:
 
 
 def assunto(equipe: str, info: dict, periodo: int, dia: int) -> str:
+    """Ex.: Categorias P&G - sua equipe em NOV - 3 categorias em queda."""
     q = len(info["quedas"])
-    fim = f"{q} categoria{'s' if q != 1 else ''} em queda" if q else "nenhuma categoria em queda forte"
-    quando = (f"em {MESES_LONGOS[periodo % 100 - 1]}" if _mes_fechado(periodo, dia)
-              else f"até {dia:02d}/{periodo % 100:02d}")
-    return f"Categorias P&G · sua equipe {quando} · {fim}"
+    fim = f"{q} categoria{'s' if q != 1 else ''} em queda" if q else "nenhuma categoria em queda"
+    return f"Categorias P&G - sua equipe em {MESES_LONGOS[periodo % 100 - 1].upper()} - {fim}"
 
 
 def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:

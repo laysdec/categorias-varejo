@@ -527,8 +527,10 @@ def envio_automatico(vendas) -> None:
 
 def aba_email(vendas) -> None:
     st.caption(f"Do dia {C.ALERTA_DIA} em diante, a primeira base do mês enviada aqui manda um e-mail para cada "
-               f"supervisor, só com a equipe dele. Entram as categorias {pct(C.ALERTA_QUEDA)} ou mais abaixo da média "
-               f"e com perda de pelo menos {moeda(C.ALERTA_PERDA_MIN)}.")
+               f"supervisor, só com a equipe dele. Entram as categorias com positivação (clientes distintos) "
+               f"{pct(C.ALERTA_QUEDA)} ou mais abaixo da média e pelo menos {C.ALERTA_CLI_MIN} clientes a menos. "
+               + (f"Para {', '.join(sorted(C.ALERTA_POR_VALOR))}, conta a venda em R$: {pct(C.ALERTA_QUEDA)} ou mais "
+                  f"abaixo e perda de pelo menos {moeda(C.ALERTA_PERDA_MIN)}." if C.ALERTA_POR_VALOR else ""))
     if vendas is None:
         st.info("Ainda não há base de vendas.")
         return

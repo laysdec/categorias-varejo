@@ -77,6 +77,9 @@ COLS_VENDAS = [
 # E-mail de meio de mês para os supervisores.
 ALERTA_DIA = 15          # a partir deste dia do mês, a primeira base enviada dispara o e-mail
 ALERTA_QUEDA = 0.15      # categoria entra no alerta com venda 15% ou mais abaixo da média
-ALERTA_PERDA_MIN = 5000  # e com perda de pelo menos R$ 5 mil contra a média
+ALERTA_PERDA_MIN = 5000  # e com perda de pelo menos R$ 5 mil contra a média (equipes avaliadas por venda)
+ALERTA_CLI_MIN = 5       # nas equipes avaliadas por positivação: pelo menos 5 clientes a menos que a média
+# Equipes cujo e-mail compara venda em R$ (nome curto). As outras comparam positivação (clientes distintos).
+ALERTA_POR_VALOR = set(_secrets("alerta_por_valor", []) or [])
 
 COLS_MASTER = ["COD DEC", "REDE"]

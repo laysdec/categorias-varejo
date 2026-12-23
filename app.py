@@ -294,9 +294,13 @@ def painel():
 
     k = D.kpis(df, meses, None)
     vp, ref, ant_vp = D.venda_positivacao(df, meses)
-    txt_ref = rotulo(ref[0]) if len(ref) == 1 else f"{rotulo(ref[0])} a {rotulo(ref[-1])}"
-    curto_ref = (rotulo(ref[0])[:3].lower() if len(ref) == 1
-                 else f"{rotulo(ref[0])[:3].lower()} a {rotulo(ref[-1])[:3].lower()}")
+    if ref:
+        txt_ref = rotulo(ref[0]) if len(ref) == 1 else f"{rotulo(ref[0])} a {rotulo(ref[-1])}"
+        curto_ref = (rotulo(ref[0])[:3].lower() if len(ref) == 1
+                     else f"{rotulo(ref[0])[:3].lower()} a {rotulo(ref[-1])[:3].lower()}")
+    else:
+        txt_ref = curto_ref = ""
+    sem_ref = f"A base começa em {rotulo(periodos[0])}: não há meses antes de {rotulo(meses[0])} para comparar."
     nome_per = rotulo(meses[0]) if len(meses) == 1 else f"{rotulo(meses[0])} a {rotulo(meses[-1])}"
     media_mensal = float(df[df["PERIODO"].isin(ref)]["VALOR"].sum()) / len(ref) if ref else 0
     por_mes = k["vendido"] / len(meses)
@@ -320,12 +324,12 @@ def painel():
                             f'{pct(vs[cat_up], sinal=True)} contra a média</span>')
         frase = ""
         if var_media is not None:
-            frase = f' · <b>{pct(var_media, sinal=True)} {"sobre" if var_media >= 0 else "abaixo d"}a média</b>'
+            frase = f' · <b>{pct(var_media, sinal=True)} {"sobre a" if var_media >= 0 else "abaixo da"} média</b>'
         st.markdown(
             f'<div class="hero">{grafico_topo(graf_df, meses)}'
             f'<div class="mono">Categorias · {nome_per} · {filtro_txt}</div>'
             f'<div class="big">{moeda(k["vendido"])}{frase}</div>'
-            f'{destaque}<span class="hsub">{"Média de " + curto_ref + " até o dia " + str(ate_dia) if ate_dia else "Média mensal de " + curto_ref}: {moeda(media_mensal)} · '
+            f'{destaque}<span class="hsub">{(("Média de " + curto_ref + " até o dia " + str(ate_dia) if ate_dia else "Média mensal de " + curto_ref) + ": " + moeda(media_mensal)) if ref else sem_ref} · '
             f'base até {rotulo(periodos[-1])}</span></div>', unsafe_allow_html=True)
 
     # ----- cartões
@@ -337,11 +341,14 @@ def painel():
     else:
         c2 = '<div class="k"><div class="mono">Vs. período anterior</div><div class="v">—</div>' \
              '<div class="s">A base não tem o período anterior.</div></div>'
-    sub1 = (f'{pill_var(var_media)} {"sobre" if (var_media or 0) >= 0 else "abaixo d"}a média de {curto_ref}'
+    sub1 = (f'{pill_var(var_media)} {"sobre a" if (var_media or 0) >= 0 else "abaixo da"} média de {curto_ref}'
             if var_media is not None else "")
     if len(meses) > 1:
-        sub1 = f"{moeda(por_mes)} por mês · " + sub1
+        sub1 = f"{moeda(por_mes)} por mês" + (" · " + sub1 if sub1 else "")
     abaixo = int((vp["venda_mes/venda_media"] < -0.005).sum())
+    card4 = (f'<div class="v" style="color:{"#C26A14" if abaixo else "#1E7B3C"}">{abaixo} de {len(vp)}</div>'
+             f'<div class="s">em venda (R$) contra {curto_ref}</div>') if ref else \
+        '<div class="v">—</div><div class="s">Sem meses anteriores para comparar.</div>'
     ativos = f"{pct(k['compraram'] / k['na_base'])} dos {n(k['na_base'])} ativos em {k['base_meses']} meses" \
         if k["na_base"] else ""
     st.markdown(
@@ -350,9 +357,8 @@ def painel():
         f'<div class="s">{sub1}</div></div>{c2}'
         f'<div class="k"><div class="mono">Clientes que compraram</div><div class="v">{n(k["compraram"])}</div>'
         f'<div class="s">{ativos}</div></div>'
-        f'<div class="k"><div class="mono">Categorias abaixo da média</div>'
-        f'<div class="v" style="color:{"#C26A14" if abaixo else "#1E7B3C"}">{abaixo} de {len(vp)}</div>'
-        f'<div class="s">em venda (R$) contra {curto_ref}</div></div></div>', unsafe_allow_html=True)
+        f'<div class="k"><div class="mono">Categorias abaixo da média</div>{card4}</div></div>',
+        unsafe_allow_html=True)
 
     # ----- insights
     ult = meses[-1]
@@ -375,8 +381,10 @@ def painel():
 
     # ----- tabela: venda (R$) e positivação contra a média dos meses anteriores
     pm = " por mês" if len(meses) > 1 else ""
-    st.markdown(f'<div class="mono sec">Por categoria · {nome_per}{pm} contra a média de {txt_ref}</div>',
-                unsafe_allow_html=True)
+    st.markdown(f'<div class="mono sec">Por categoria · {nome_per}{pm}'
+                + (f' contra a média de {txt_ref}' if ref else '') + '</div>', unsafe_allow_html=True)
+    if not ref:
+        st.caption(sem_ref + " Escolha meses a partir de " + rotulo(D.soma_meses(periodos[0], 1)) + " para ver a média.")
     if ate_dia:
         st.caption(f"{rotulo(meses[0])} ainda está em andamento, com vendas até o dia {ate_dia}. Por isso a média, "
                    f"o mês anterior e os insights usam só do dia 1 ao dia {ate_dia} de cada mês.")

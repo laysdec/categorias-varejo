@@ -402,7 +402,8 @@ def mix_vs_media(df: pd.DataFrame, meses: list[int]) -> tuple[pd.DataFrame, list
     desses meses: categoria ÷ total. Se não houver meses antes, usa a base inteira.
     """
     todos = sorted(df["PERIODO"].unique().tolist())
-    ref = [p for p in todos if p < min(meses)][-C.MESES_MEDIA:] or todos
+    # Sem meses antes do período (ex.: jan a nov com a base começando em jan), não há com o que comparar.
+    ref = [p for p in todos if p < min(meses)][-C.MESES_MEDIA:]
     atual = _soma(df[df["PERIODO"].isin(meses)], "CATEGORIA")
     media = _soma(df[df["PERIODO"].isin(ref)], "CATEGORIA")
     t = pd.DataFrame({"vendido": atual, "base": media}).fillna(0)
@@ -421,7 +422,8 @@ def venda_positivacao(df: pd.DataFrame, meses: list[int]) -> tuple[pd.DataFrame,
     Com vários meses, venda e clientes do período são médias por mês, para comparar com a média mensal.
     """
     todos = sorted(df["PERIODO"].unique().tolist())
-    ref = [p for p in todos if p < min(meses)][-C.MESES_MEDIA:] or todos
+    # Sem meses antes do período (ex.: jan a nov com a base começando em jan), não há com o que comparar.
+    ref = [p for p in todos if p < min(meses)][-C.MESES_MEDIA:]
     ant = periodo_anterior(meses)
     if not set(ant) <= set(todos):
         ant = []
@@ -492,7 +494,8 @@ def kpis(df: pd.DataFrame, meses: list[int], metas: pd.DataFrame | None, base_me
     cli = atual.groupby("COD_CLIENTE", observed=True)["VALOR"].sum()
     compraram = int((cli > 0).sum())
     fim = max(meses) if meses else None
-    janela = [soma_meses(fim, -i) for i in range(base_meses)] if fim else []
+    # Clientes ativos: últimos 6 meses até o fim do período, e no mínimo o período inteiro.
+    janela = sorted(set([soma_meses(fim, -i) for i in range(base_meses)] + list(meses))) if fim else []
     base = df[df["PERIODO"].isin(janela)].groupby("COD_CLIENTE", observed=True)["VALOR"].sum()
     na_base = int((base > 0).sum())
 
@@ -502,7 +505,7 @@ def kpis(df: pd.DataFrame, meses: list[int], metas: pd.DataFrame | None, base_me
         "vend_ant": vend_ant, "dif_ant": (vendido - vend_ant) if vend_ant is not None else None,
         "var_ant": _var(vendido, vend_ant) if vend_ant is not None else None,
         "meses_ant": ant_meses if tem_ant else [],
-        "compraram": compraram, "na_base": na_base, "base_meses": base_meses,
+        "compraram": compraram, "na_base": na_base, "base_meses": len(janela),
     }
 
 

@@ -536,15 +536,20 @@ def aba_email(vendas) -> None:
     if not ok:
         st.warning(motivo)
     sit = A.situacao(vendas)
-    if not sit["pode"]:
-        st.info(sit["motivo"])
-        return
-    periodo, dia = sit["periodo"], sit["dia"]
+    teste = not sit["pode"]
+    if teste:
+        # Sem mês em andamento com data: a prévia e o teste usam o último mês fechado contra os 3 anteriores.
+        periodo = int(vendas["PERIODO"].max())
+        dia = pd.Period(f"{periodo // 100}-{periodo % 100:02d}").days_in_month
+        st.info(sit["motivo"] + f" Abaixo, a prévia usa o último mês fechado ({rotulo(periodo)}) contra a média dos "
+                "3 meses anteriores, só para teste.")
+    else:
+        periodo, dia = sit["periodo"], sit["dia"]
     if sit.get("ja"):
         j = sit["ja"]
         st.markdown(f"E-mail de {rotulo(periodo)} **já enviado** em {j['em']} (vendas até o dia {j['dia']}) "
                     f"para: {', '.join(j['equipes'])}.")
-    elif dia < C.ALERTA_DIA:
+    elif not teste and dia < C.ALERTA_DIA:
         st.markdown(f"A base vai até **{dia:02d}/{periodo % 100:02d}**. O e-mail sai quando a base passar do dia "
                     f"{C.ALERTA_DIA}. Abaixo está a prévia de hoje.")
     emails = A.supervisores()
@@ -559,6 +564,16 @@ def aba_email(vendas) -> None:
     import streamlit.components.v1 as components
     components.html(A.corpo_html(eq, calc[eq], periodo, dia), height=900, scrolling=True)
     if ok:
+        remetente = A.config_email()["remetente"]
+        if st.button(f"Enviar um teste de {eq} só para mim ({remetente})"):
+            try:
+                with st.spinner("Enviando o teste…"):
+                    A.enviar(remetente, "[TESTE] " + A.assunto(eq, calc[eq], periodo, dia),
+                             A.corpo_html(eq, calc[eq], periodo, dia), copia=False)
+                st.success(f"Teste enviado para {remetente}. Ninguém mais recebeu.")
+            except Exception as e:
+                st.error(f"O teste não foi enviado: {e}")
+    if ok and not teste:
         confirmar = st.checkbox(f"Quero mandar agora o e-mail de {rotulo(periodo)} (até o dia {dia}) para todos os "
                                 "supervisores com e-mail")
         if st.button("Enviar agora", disabled=not confirmar):

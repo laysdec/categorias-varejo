@@ -187,13 +187,21 @@ def _cli_txt(d: float) -> str:
 
 
 def _titulo(nome: str) -> str:
-    return " ".join(p if p in {"&"} else p.capitalize() for p in str(nome).lower().split())
+    t = " ".join(p if p in {"&"} else p.capitalize() for p in str(nome).lower().split())
+    return t.replace("Oral-b", "Oral-B")
+
+
+def _mes_fechado(periodo: int, dia: int) -> bool:
+    import calendar
+    return dia >= calendar.monthrange(periodo // 100, periodo % 100)[1]
 
 
 def assunto(equipe: str, info: dict, periodo: int, dia: int) -> str:
     q = len(info["quedas"])
     fim = f"{q} categoria{'s' if q != 1 else ''} em queda" if q else "nenhuma categoria em queda forte"
-    return f"Categorias P&G · sua equipe até {dia:02d}/{periodo % 100:02d} · {fim}"
+    quando = (f"em {MESES_LONGOS[periodo % 100 - 1]}" if _mes_fechado(periodo, dia)
+              else f"até {dia:02d}/{periodo % 100:02d}")
+    return f"Categorias P&G · sua equipe {quando} · {fim}"
 
 
 def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
@@ -204,10 +212,14 @@ def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
     mm = f"{periodo % 100:02d}"
     q = len(info["quedas"])
     esc = html.escape
+    if _mes_fechado(periodo, dia):
+        sub = f"Venda de {MESES_LONGOS[periodo % 100 - 1]} comparada com a média de {ref_txt}"
+    else:
+        sub = f"Venda de 01 a {dia:02d}/{mm} comparada com 01 a {dia:02d} de {ref_txt} (média)"
     F = "font-family:Inter,Segoe UI,Arial,sans-serif;"
     if q:
         titulo = f"{esc(equipe)}, {q} categoria{'s' if q != 1 else ''} {'estão' if q != 1 else 'está'} caindo"
-        intro = (f"Ainda dá tempo de recuperar no mês. Abaixo estão as categorias que estão <b>"
+        intro = ("" if _mes_fechado(periodo, dia) else "Ainda dá tempo de recuperar no mês. ") + (f"Abaixo estão as categorias que estão <b>"
                  f"{_pct(C.ALERTA_QUEDA, sinal=False)} ou mais abaixo</b> da média da sua equipe, "
                  f"da maior perda em reais para a menor.")
     else:
@@ -257,18 +269,19 @@ def corpo_html(equipe: str, info: dict, periodo: int, dia: int) -> str:
             f'width:100%;background:#fff;border-radius:12px;overflow:hidden;">'
             f'<tr><td style="background:#000080;padding:22px 26px;color:#fff;">'
             f'<div style="font-family:Consolas,monospace;font-size:11px;letter-spacing:.12em;color:#C9CCF2;">'
-            f'ANÁLISE DE CATEGORIAS P&amp;G · METADE DO MÊS</div>'
+            f'ANÁLISE DE CATEGORIAS P&amp;G</div>'
             f'<div style="{F}font-size:22px;font-weight:700;margin:6px 0 2px;color:#fff;">{titulo}</div>'
-            f'<div style="{F}font-size:13px;color:#DADCF5;">Venda de 01 a {dia:02d}/{mm} comparada com 01 a {dia:02d} '
-            f'de {ref_txt} (média)</div></td></tr>'
+            f'<div style="{F}font-size:13px;color:#DADCF5;">{sub}</div></td></tr>'
             f'<tr><td style="padding:22px 26px;">'
             f'<p style="{F}font-size:14px;line-height:1.5;margin:0 0 16px;color:#1d1d3a;">{intro}</p>'
             f'<table width="100%" cellpadding="0" cellspacing="0" style="margin:0 -5px 18px;"><tr>{caixas}</tr></table>'
             f'{bloco_quedas}{bons}</td></tr></table></td></tr></table></body></html>')
 
 
-def enviar(para: str, assunto_txt: str, corpo: str) -> None:
+def enviar(para: str, assunto_txt: str, corpo: str, copia: bool = True) -> None:
     cfg = config_email()
+    if not copia:
+        cfg["copia"] = []
     msg = MIMEText(corpo, "html", "utf-8")
     msg["Subject"] = assunto_txt
     msg["From"] = formataddr((cfg["nome"], cfg["remetente"]))

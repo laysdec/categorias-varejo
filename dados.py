@@ -214,6 +214,8 @@ def ate_o_dia(df: pd.DataFrame, periodo: int, dia: int) -> tuple[pd.DataFrame, b
 
     Só corta quando os 3 meses de comparação têm a data da venda; senão devolve a base inteira e False.
     """
+    if "DATA" not in df.columns:
+        return df, False
     data = df["DATA"]
     com_data = set(df.loc[data.notna(), "PERIODO"].unique().tolist())
     refs = [soma_meses(periodo, -i) for i in range(1, C.MESES_MEDIA + 1)]
@@ -352,6 +354,8 @@ def marcar_top(vendas: pd.DataFrame, master: pd.DataFrame | None) -> pd.DataFram
     if "CANAL_PG" in vendas.columns:
         mapa = {c: canal(c) for c in vendas["CANAL_PG"].astype(str).unique()}
         vendas = vendas.assign(CANAL=vendas["CANAL_PG"].astype(str).map(mapa).astype("category"))
+    if "DATA" not in vendas.columns:  # base guardada antes da coluna DATAVENDA
+        vendas = vendas.assign(DATA=pd.NaT)
     if "CATEGORIA" in vendas.columns:
         vendas = vendas[~vendas["CATEGORIA"].astype(str).isin(C.CATEGORIAS_FORA)]
     if C.VENDEDORES_FORA:

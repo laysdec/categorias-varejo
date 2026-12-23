@@ -66,8 +66,9 @@ USAR_METAS = False
 ATING_VERDE = 0.85
 
 # Colunas obrigatórias de cada planilha.
+# ANO e MES podem faltar quando vier a DATAVENDA (ex.: arquivo diário do mês em andamento).
 COLS_VENDAS = [
-    "ANO", "MES", "CODPESSOACLIENTE", "NOMECOMPLETOCLIENTE", "CIDADE",
+    "CODPESSOACLIENTE", "NOMECOMPLETOCLIENTE", "CIDADE",
     "NOMECOMPLETOEQUIPE", "SEQPRODUTO", "DESCCOMPLETA", "NOMECOMPLETOREPRES",
     "TIPOVENDA", "VALOR",
 ]

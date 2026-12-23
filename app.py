@@ -572,35 +572,20 @@ def admin():
                         f"total **{moeda(vendas['VALOR'].sum())}**.")
         else:
             st.markdown("Ainda não há base de vendas.")
-        st.caption("Envie a planilha da integração (SQL_INTEGRAÇÃO), em .xlsx ou .csv. Os meses que vierem no arquivo "
-                   "substituem os mesmos meses da base; os outros continuam. Assim dá para mandar o ano inteiro de uma "
-                   "vez ou, no dia a dia, só o arquivo do mês atual. Apoio e Super Nosso entram com toda a venda "
-                   "(menos VENDAS) quando o master data está carregado.")
-        arq = st.file_uploader("Base de vendas", type=["xlsx", "xls", "csv"], key="up_vendas")
-        if arq is not None and st.button("Atualizar base de vendas", type="primary"):
-            try:
-                with st.spinner("Lendo a planilha… a base grande leva cerca de 1 minuto."):
-                    nova, res = D.ler_vendas(arq, arq.name)
-                    df, info = D.juntar_vendas(D.carregar(D.ARQ_VENDAS), nova)
-                    D.salvar(df, D.ARQ_VENDAS)
-                carregar_tudo.clear()
-                guardar(D.ARQ_VENDAS)
-                novos = info["meses_novos"]
-                st.success(f"Base atualizada: {rotulo(novos[0])}" + (f" a {rotulo(novos[-1])}" if len(novos) > 1 else "")
-                           + f" com {n(info['linhas_usadas'])} linhas, total {moeda(info['total_novos'])}. "
-                           f"A base agora vai de {rotulo(info['meses'][0])} a {rotulo(info['meses'][-1])}.")
-                fora = ", ".join(f"{k}: {n(v)}" for k, v in res["fora_tipo"].items())
-                st.caption(f"Linhas lidas: {n(res['linhas_lidas'])}. Fora por tipo de venda: {fora or 'nenhuma'}. "
-                           f"Fora por categoria: {n(info['fora_categoria'])}. Fora por equipe: {n(res['fora_equipe'])}. "
-                           + ("Com a data da venda." if res["tem_data"] else "Sem a data da venda (DATAVENDA)."))
-                if info["sem_categoria_itens"]:
-                    st.warning(f"Itens sem categoria ({moeda(info['sem_categoria_valor'])}), que ficam como "
-                               f"SEM CATEGORIA: " + "; ".join(info["sem_categoria_itens"][:8])
-                               + ". Inclua a coluna de marca na SQL para eles entrarem na categoria certa.")
-                vendas_novas, _, _ = dados_atuais()
-                envio_automatico(vendas_novas)
-            except Exception as e:
-                st.error(f"Não consegui ler a base: {e}")
+        st.markdown('<div class="mono sec">1 · Meses fechados (integração)</div>', unsafe_allow_html=True)
+        st.caption("A planilha da integração (SQL_INTEGRAÇÃO), quando o mês fecha. Os meses que vierem no arquivo "
+                   "substituem os mesmos meses da base; os outros continuam. Ex.: em janeiro, o arquivo com dezembro.")
+        arq = st.file_uploader("Base da integração", type=["xlsx", "xls", "csv"], key="up_vendas")
+        if arq is not None and st.button("Atualizar meses fechados", type="primary"):
+            processar_upload(arq, diario=False)
+
+        st.markdown('<div class="mono sec">2 · Mês em andamento (diário)</div>', unsafe_allow_html=True)
+        st.caption("O arquivo de todo dia, só com as vendas do mês atual até a data. Ele troca o mês em andamento "
+                   "inteiro pela versão nova; os meses fechados não mudam. Precisa da data da venda (DATAVENDA). "
+                   "Quando o mês fechar, ele é substituído pelo arquivo da integração.")
+        arq_d = st.file_uploader("Vendas do mês em andamento", type=["xlsx", "xls", "csv"], key="up_diario")
+        if arq_d is not None and st.button("Atualizar mês em andamento", type="primary"):
+            processar_upload(arq_d, diario=True)
 
     with t2:
         if master is not None:
@@ -629,6 +614,54 @@ def admin():
     if t3 is not None:
         with t3:
             aba_metas(vendas, metas)
+
+
+def processar_upload(arq, diario: bool) -> None:
+    """Lê a planilha, troca os meses dela na base guardada, guarda cópia e dispara os e-mails do mês."""
+    try:
+        with st.spinner("Lendo a planilha…" + ("" if diario else " a base grande leva cerca de 1 minuto.")):
+            nova, res = D.ler_vendas(arq, arq.name)
+            meses_arq = res["meses"]
+            if diario:
+                if not res["tem_data"]:
+                    st.error("O arquivo diário precisa da coluna DATAVENDA. Nada foi alterado.")
+                    return
+                if len(meses_arq) != 1:
+                    st.error("O arquivo diário deve ter só o mês em andamento, mas veio com "
+                             + ", ".join(rotulo(m) for m in meses_arq) + ". Nada foi alterado. "
+                             "Para meses fechados, use o envio 1 (integração).")
+                    return
+                guardada = D.carregar(D.ARQ_VENDAS)
+                if guardada is not None and len(guardada) and meses_arq[0] < int(guardada["PERIODO"].max()):
+                    st.error(f"O arquivo é de {rotulo(meses_arq[0])}, mais antigo que o último mês da base "
+                             f"({rotulo(int(guardada['PERIODO'].max()))}). Nada foi alterado. "
+                             "Para trocar um mês fechado, use o envio 1 (integração).")
+                    return
+            df, info = D.juntar_vendas(D.carregar(D.ARQ_VENDAS), nova)
+            D.salvar(df, D.ARQ_VENDAS)
+        carregar_tudo.clear()
+        guardar(D.ARQ_VENDAS)
+        novos = info["meses_novos"]
+        if diario:
+            ate = nova["DATA"].max()
+            st.success(f"Mês em andamento atualizado: {rotulo(novos[0])} até {ate:%d/%m}, com "
+                       f"{n(info['linhas_usadas'])} linhas, total {moeda(info['total_novos'])}.")
+        else:
+            st.success(f"Base atualizada: {rotulo(novos[0])}" + (f" a {rotulo(novos[-1])}" if len(novos) > 1 else "")
+                       + f" com {n(info['linhas_usadas'])} linhas, total {moeda(info['total_novos'])}. "
+                       f"A base agora vai de {rotulo(info['meses'][0])} a {rotulo(info['meses'][-1])}.")
+        fora = ", ".join(f"{k}: {n(v)}" for k, v in res["fora_tipo"].items())
+        st.caption(f"Linhas lidas: {n(res['linhas_lidas'])}. Fora por tipo de venda: {fora or 'nenhuma'}. "
+                   f"Fora por categoria: {n(info['fora_categoria'])}. Fora por equipe: {n(res['fora_equipe'])}. "
+                   + ("Com a data da venda." if res["tem_data"] else "Sem a data da venda (DATAVENDA)."))
+        if info["sem_categoria_itens"]:
+            st.warning(f"Itens sem categoria ({moeda(info['sem_categoria_valor'])}), que ficam como "
+                       f"SEM CATEGORIA: " + "; ".join(info["sem_categoria_itens"][:8])
+                       + ". Inclua a coluna de categoria ou marca para eles entrarem na categoria certa.")
+        vendas_novas, _, _ = dados_atuais()
+        envio_automatico(vendas_novas)
+    except Exception as e:
+        st.error(f"Não consegui ler a base: {e}")
 
 
 def envio_automatico(vendas) -> None:

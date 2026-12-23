@@ -43,7 +43,7 @@ GITHUB_REPO_DADOS = "usuario/repositorio-de-dados"
 ```
 
 ## Base de vendas: ano inteiro ou só o mês atual
-Os meses que vierem no arquivo substituem os mesmos meses da base guardada; os outros continuam.
+Dois envios na Administração: (1) meses fechados da integração, que substituem os mesmos meses da base; (2) o arquivo diário do mês em andamento (com DATAVENDA), que troca só esse mês.
 Dá para enviar o ano inteiro de uma vez ou, no dia a dia, só o arquivo do mês em andamento.
 Com a coluna `DATAVENDA`, o mês em andamento é comparado com os 3 meses anteriores até o mesmo dia.
 A categoria vem da coluna `CATEGORIA`; sem ela, do código do produto já conhecido na base e, para produto novo, da coluna `MARCA`.

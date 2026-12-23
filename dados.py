@@ -77,6 +77,11 @@ def preparar_vendas(bruto: pd.DataFrame) -> tuple[pd.DataFrame, dict]:
     df = bruto.copy()
     df.columns = [str(c).strip().upper() for c in df.columns]
     faltando = [c for c in C.COLS_VENDAS if c not in df.columns]
+    if "DATAVENDA" not in df.columns:
+        faltando += [c for c in ("ANO", "MES") if c not in df.columns]
+    for c in ("ANO", "MES"):
+        if c not in df.columns:
+            df[c] = ""
     if faltando:
         raise ValueError("A base de vendas não tem as colunas: " + ", ".join(faltando))
 

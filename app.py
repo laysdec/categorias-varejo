@@ -162,7 +162,7 @@ def _mtime(p) -> float:
     return p.stat().st_mtime if p.exists() else 0.0
 
 
-@st.cache_resource(show_spinner="Carregando a base…", max_entries=1)
+@st.cache_resource(show_spinner=False, max_entries=1)
 def carregar_tudo(m1: float, m2: float, m3: float, versao: str):
     """Os parâmetros só servem para refazer a leitura quando um arquivo ou a regra (versao) muda.
 
@@ -327,7 +327,8 @@ def grafico_topo(serie: pd.Series, meses: list[int]) -> str:
 
 
 def painel():
-    vendas, master, metas = dados_atuais()
+    with st.spinner("Carregando a base…"):
+        vendas, master, metas = dados_atuais()
     if vendas is None or vendas.empty:
         faixa("Categorias", "Análise de Categorias P&G")
         st.info("Ainda não há base de vendas no app. A administradora precisa enviar a base em **Administração**.")
@@ -888,8 +889,22 @@ if not C.EQUIPES:
 if eh_admin():
     st.session_state["liberado"] = True
 
+def aquecer() -> None:
+    """Enquanto a pessoa digita a senha, o app já carrega a base e calcula o painel do filtro inicial.
+    O resultado fica guardado para todos: quem entra depois (e a visita automática que mantém o app acordado)
+    já encontra tudo pronto."""
+    try:
+        vendas = dados_atuais()[0]
+        if vendas is not None and len(vendas):
+            calculos(_chave_dados(), (int(vendas["PERIODO"].max()),), "Todas as equipes", "Todos os canais",
+                     ESCOPOS[0])
+    except Exception:
+        pass
+
+
 if not st.session_state.get("liberado"):
     tela_senha()
+    aquecer()
     st.stop()
 
 # --------------------------------------------------------------------------- navegação

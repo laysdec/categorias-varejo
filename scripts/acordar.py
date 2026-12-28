@@ -22,7 +22,8 @@ with sync_playwright() as p:
         pagina.wait_for_timeout(90_000)
     else:
         print("App acordado.")
-    # mantém a sessão aberta um pouco para contar como uso
-    pagina.wait_for_timeout(30_000)
+    # mantém a sessão aberta: conta como uso e dá tempo de o app carregar a base na tela de senha,
+    # para quem entrar depois já encontrar tudo pronto
+    pagina.wait_for_timeout(75_000)
     navegador.close()
 sys.exit(0)
